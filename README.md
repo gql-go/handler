@@ -56,6 +56,14 @@ github.com/graphql-go/handler  ->  github.com/gql-go/handler
 github.com/graphql-go/graphql  ->  github.com/gql-go/graphql
 ```
 
+### Go version
+
+The handler requires Go 1.27 or newer, like
+[`gql-go/graphql`](https://github.com/gql-go/graphql#go-version), which explains
+the decision. If you cannot upgrade Go yet, stay on `v0.3.x`: it builds with Go
+1.21 and receives security fixes until Go 1.27 reaches end of support, expected
+in August 2027.
+
 ## Request parameters
 
 The handler accepts:

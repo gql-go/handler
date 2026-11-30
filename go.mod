@@ -1,6 +1,6 @@
 module github.com/gql-go/handler
 
-go 1.21
+go 1.27
 
 require github.com/gql-go/graphql v0.9.0
 
