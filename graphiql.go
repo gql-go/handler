@@ -15,10 +15,11 @@ type graphiqlData struct {
 	VariablesString string
 	OperationName   string
 	ResultString    string
+	Endpoint        string
 }
 
 // renderGraphiQL renders the GraphiQL GUI
-func renderGraphiQL(w http.ResponseWriter, params graphql.Params) {
+func renderGraphiQL(w http.ResponseWriter, params graphql.Params, endpoint string) {
 	t := template.New("GraphiQL")
 	t, err := t.Parse(graphiqlTemplate)
 	if err != nil {
@@ -56,6 +57,7 @@ func renderGraphiQL(w http.ResponseWriter, params graphql.Params) {
 		ResultString:    resString,
 		VariablesString: varsString,
 		OperationName:   params.OperationName,
+		Endpoint:        endpoint,
 	}
 	err = t.ExecuteTemplate(w, "index", d)
 	if err != nil {
@@ -127,20 +129,23 @@ add "&raw" to the end of the URL within a browser.
       }).join('&');
     }
 
-    // Derive a fetch URL from the current URL, sans the GraphQL parameters.
-    var graphqlParamNames = {
-      query: true,
-      variables: true,
-      operationName: true
-    };
+    var fetchURL = {{ .Endpoint }};
+    if (!fetchURL) {
+      // Derive a fetch URL from the current URL, sans the GraphQL parameters.
+      var graphqlParamNames = {
+        query: true,
+        variables: true,
+        operationName: true
+      };
 
-    var otherParams = {};
-    for (var k in parameters) {
-      if (parameters.hasOwnProperty(k) && graphqlParamNames[k] !== true) {
-        otherParams[k] = parameters[k];
+      var otherParams = {};
+      for (var k in parameters) {
+        if (parameters.hasOwnProperty(k) && graphqlParamNames[k] !== true) {
+          otherParams[k] = parameters[k];
+        }
       }
+      fetchURL = locationQuery(otherParams);
     }
-    var fetchURL = locationQuery(otherParams);
 
     // Defines a GraphQL fetcher using the fetch API.
     function graphQLFetcher(graphQLParams) {

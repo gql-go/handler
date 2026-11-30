@@ -13,6 +13,7 @@ import (
 func TestRenderGraphiQL(t *testing.T) {
 	cases := map[string]struct {
 		graphiqlEnabled      bool
+		graphiqlEndpoint     string
 		accept               string
 		url                  string
 		expectedStatusCode   int
@@ -25,6 +26,29 @@ func TestRenderGraphiQL(t *testing.T) {
 			expectedStatusCode:   http.StatusOK,
 			expectedContentType:  "text/html; charset=utf-8",
 			expectedBodyContains: "<!DOCTYPE html>",
+		},
+		"renders GraphiQL with a custom endpoint": {
+			graphiqlEnabled:      true,
+			graphiqlEndpoint:     "/custom-graphql",
+			accept:               "text/html",
+			expectedStatusCode:   http.StatusOK,
+			expectedContentType:  "text/html; charset=utf-8",
+			expectedBodyContains: `var fetchURL = "/custom-graphql";`,
+		},
+		"renders GraphiQL without a custom endpoint": {
+			graphiqlEnabled:      true,
+			accept:               "text/html",
+			expectedStatusCode:   http.StatusOK,
+			expectedContentType:  "text/html; charset=utf-8",
+			expectedBodyContains: `var fetchURL = "";`,
+		},
+		"escapes a custom endpoint": {
+			graphiqlEnabled:      true,
+			graphiqlEndpoint:     `/graphql"</script><script>alert(1)</script>`,
+			accept:               "text/html",
+			expectedStatusCode:   http.StatusOK,
+			expectedContentType:  "text/html; charset=utf-8",
+			expectedBodyContains: `var fetchURL = "/graphql\"\u003c/script\u003e\u003cscript\u003ealert(1)\u003c/script\u003e";`,
 		},
 		"doesn't render graphiQL if turned off": {
 			graphiqlEnabled:     false,
@@ -64,6 +88,12 @@ func TestRenderGraphiQL(t *testing.T) {
 			h := handler.New(&handler.Config{
 				Schema:   &testutil.StarWarsSchema,
 				GraphiQL: tc.graphiqlEnabled,
+				GraphiQLConfig: func() *handler.GraphiQLConfig {
+					if tc.graphiqlEndpoint == "" {
+						return nil
+					}
+					return &handler.GraphiQLConfig{Endpoint: tc.graphiqlEndpoint}
+				}(),
 			})
 
 			rr := httptest.NewRecorder()

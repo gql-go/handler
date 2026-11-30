@@ -27,6 +27,7 @@ type Handler struct {
 	Schema           *graphql.Schema
 	pretty           bool
 	graphiql         bool
+	graphiqlConfig   *GraphiQLConfig
 	playground       bool
 	playgroundConfig *PlaygroundConfig
 	rootObjectFn     RootObjectFn
@@ -155,7 +156,11 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 		acceptHeader := r.Header.Get("Accept")
 		_, raw := r.URL.Query()["raw"]
 		if !raw && !strings.Contains(acceptHeader, "application/json") && strings.Contains(acceptHeader, "text/html") {
-			renderGraphiQL(w, params)
+			endpoint := ""
+			if h.graphiqlConfig != nil {
+				endpoint = h.graphiqlConfig.Endpoint
+			}
+			renderGraphiQL(w, params, endpoint)
 			return
 		}
 	}
@@ -211,10 +216,17 @@ type PlaygroundConfig struct {
 	SubscriptionEndpoint string
 }
 
+// GraphiQLConfig configures the rendered GraphiQL page.
+type GraphiQLConfig struct {
+	// Endpoint is the URL GraphiQL posts operations to. Empty uses the page URL.
+	Endpoint string
+}
+
 type Config struct {
 	Schema           *graphql.Schema
 	Pretty           bool
 	GraphiQL         bool
+	GraphiQLConfig   *GraphiQLConfig
 	Playground       bool
 	PlaygroundConfig *PlaygroundConfig
 	RootObjectFn     RootObjectFn
@@ -227,6 +239,7 @@ func NewConfig() *Config {
 		Schema:           nil,
 		Pretty:           true,
 		GraphiQL:         true,
+		GraphiQLConfig:   nil,
 		Playground:       false,
 		PlaygroundConfig: nil,
 	}
@@ -245,6 +258,7 @@ func New(p *Config) *Handler {
 		Schema:           p.Schema,
 		pretty:           p.Pretty,
 		graphiql:         p.GraphiQL,
+		graphiqlConfig:   p.GraphiQLConfig,
 		playground:       p.Playground,
 		playgroundConfig: p.PlaygroundConfig,
 		rootObjectFn:     p.RootObjectFn,
