@@ -207,6 +207,10 @@ the tests again.
   minor version. Then it creates the tag, publishes a GitHub Release with
   generated notes grouped by type label and crediting authors, and warms the Go
   module proxy. Do not create release tags by hand.
+- Patches of an older minor line (security fixes, see the security policy) are
+  released from its `release-X.Y` branch, for example `release-0.3`: fixes reach
+  it through pull requests, and the `Release` workflow runs from that branch
+  with the patch version.
 - Release notes live in GitHub Releases; there is no `CHANGELOG.md`.
 - Tags are immutable. Never delete, move or re-push a published tag; the Go
   module proxy caches every version permanently. To withdraw a bad release, add
