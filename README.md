@@ -82,8 +82,9 @@ operation themselves.
 ## Contributing
 
 Issues and pull requests are welcome, including ones still open on the original
-repository. See the [`gql-go/graphql`](https://github.com/gql-go/graphql)
-README for how the project is run.
+repository. See [CONTRIBUTING.md](CONTRIBUTING.md) for the process and the
+[`gql-go/graphql`](https://github.com/gql-go/graphql) README for how the project
+is run.
 
 ## License
 
