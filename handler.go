@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/ioutil"
 	"mime"
@@ -271,7 +270,9 @@ func (h *Handler) rejectMutation(ctx context.Context, w http.ResponseWriter, r *
 		message = "Mutations must be sent with POST."
 		w.Header().Set("Allow", http.MethodPost)
 	}
-	err := errors.New(message)
+	// A *gqlerrors.Error, like the request errors graphql.Do reports, so
+	// that FormatErrorFn receives the same type.
+	err := gqlerrors.NewError(message, nil, "", nil, nil, nil)
 	formatted := gqlerrors.FormatError(err)
 	if h.formatErrorFn != nil {
 		formatted = h.formatErrorFn(err)
