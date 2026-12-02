@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/ioutil"
+	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,6 +14,8 @@ import (
 	"context"
 
 	"github.com/gql-go/graphql/gqlerrors"
+	"github.com/gql-go/graphql/language/ast"
+	"github.com/gql-go/graphql/language/parser"
 )
 
 const (
@@ -141,6 +144,12 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 	if h.rootObjectFn != nil {
 		params.RootObject = h.rootObjectFn(ctx, r)
 	}
+
+	if !acceptsMutations(r) && selectsMutation(opts) {
+		h.rejectMutation(ctx, w, r, &params)
+		return
+	}
+
 	result := graphql.Do(params)
 
 	if formatErrorFn := h.formatErrorFn; formatErrorFn != nil && len(result.Errors) > 0 {
@@ -195,6 +204,86 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 
 	if h.resultCallbackFn != nil {
 		h.resultCallbackFn(ctx, &params, result, buff)
+	}
+}
+
+// acceptsMutations reports whether r may run a mutation: a POST whose
+// content type a browser only sends to another site after a CORS preflight.
+// GET requests and form or plain text bodies can come from any site, so a
+// mutation in them could run with a signed-in user's cookies.
+func acceptsMutations(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil {
+		return false
+	}
+	return mediaType == ContentTypeJSON || mediaType == ContentTypeGraphQL
+}
+
+// selectsMutation reports whether opts selects a mutation operation. A
+// document that does not parse, or does not select one operation, is left to
+// graphql.Do, which reports the error without executing anything.
+func selectsMutation(opts *RequestOptions) bool {
+	// A mutation needs the keyword, so most queries skip the parse.
+	if !strings.Contains(opts.Query, "mutation") {
+		return false
+	}
+	doc, err := parser.Parse(parser.ParseParams{Source: opts.Query})
+	if err != nil {
+		return false
+	}
+	var selected *ast.OperationDefinition
+	for _, def := range doc.Definitions {
+		op, ok := def.(*ast.OperationDefinition)
+		if !ok {
+			continue
+		}
+		if opts.OperationName == "" {
+			if selected != nil {
+				return false
+			}
+			selected = op
+		} else if op.Name != nil && op.Name.Value == opts.OperationName {
+			selected = op
+		}
+	}
+	return selected != nil && selected.Operation == ast.OperationTypeMutation
+}
+
+// rejectMutation answers a mutation that r may not run, without executing
+// it: 405 for methods other than POST, as the GraphQL over HTTP
+// specification requires, and 415 for POST bodies of another content type.
+// The error goes through FormatErrorFn and the response through
+// ResultCallbackFn, as for executed requests.
+func (h *Handler) rejectMutation(ctx context.Context, w http.ResponseWriter, r *http.Request, params *graphql.Params) {
+	status := http.StatusUnsupportedMediaType
+	message := "Mutations must be sent as " + ContentTypeJSON + " or " + ContentTypeGraphQL + "."
+	if r.Method != http.MethodPost {
+		status = http.StatusMethodNotAllowed
+		message = "Mutations must be sent with POST."
+		w.Header().Set("Allow", http.MethodPost)
+	}
+	// A *gqlerrors.Error, like the request errors graphql.Do reports, so
+	// that FormatErrorFn receives the same type.
+	err := gqlerrors.NewError(message, nil, "", nil, nil, nil)
+	formatted := gqlerrors.FormatError(err)
+	if h.formatErrorFn != nil {
+		formatted = h.formatErrorFn(err)
+	}
+	result := &graphql.Result{Errors: []gqlerrors.FormattedError{formatted}}
+	var buff []byte
+	if h.pretty {
+		buff, _ = json.MarshalIndent(result, "", "\t")
+	} else {
+		buff, _ = json.Marshal(result)
+	}
+	w.Header().Add("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = w.Write(buff)
+	if h.resultCallbackFn != nil {
+		h.resultCallbackFn(ctx, params, result, buff)
 	}
 }
 

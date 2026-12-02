@@ -85,8 +85,16 @@ Otherwise it reads the POST body according to its `Content-Type`:
 - **`application/x-www-form-urlencoded`**: url-encoded key-value pairs.
 - **`application/graphql`**: the body is the `query` itself.
 
+Mutations run only from a `POST` with an `application/json` or
+`application/graphql` body. A browser sends those to another site only after a
+CORS preflight, so other sites cannot make a signed-in user's browser run a
+mutation. A mutation in a `GET` request gets `405 Method Not Allowed`, and one
+in a `POST` of another content type gets `415 Unsupported Media Type`. Queries
+are accepted in every form.
+
 `NewRequestOptions` exposes this parsing on its own, for servers that execute the
-operation themselves.
+operation themselves. Those servers need the same check before running a
+mutation.
 
 ## Contributing
 
