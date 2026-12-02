@@ -163,3 +163,21 @@ func TestHandler_RejectedMutationUsesFormatErrorAndResultCallback(t *testing.T) 
 		t.Fatalf("errors = %v", result.Errors)
 	}
 }
+
+func TestHandler_RejectedMutationSkipsRootObjectFn(t *testing.T) {
+	count := 0
+	called := false
+	h := handler.New(&handler.Config{
+		Schema: counterSchema(t, &count),
+		RootObjectFn: func(ctx context.Context, r *http.Request) map[string]interface{} {
+			called = true
+			return nil
+		},
+	})
+	req := httptest.NewRequest("GET", "/graphql?"+url.Values{"query": {"mutation { inc }"}}.Encode(), nil)
+	resp := httptest.NewRecorder()
+	h.ServeHTTP(resp, req)
+	if resp.Code != http.StatusMethodNotAllowed || called {
+		t.Fatalf("status = %d, RootObjectFn called = %v", resp.Code, called)
+	}
+}
