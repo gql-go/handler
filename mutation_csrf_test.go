@@ -1,6 +1,7 @@
 package handler_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gql-go/graphql"
+	"github.com/gql-go/graphql/gqlerrors"
 	"github.com/gql-go/handler"
 )
 
@@ -125,5 +127,38 @@ func TestHandler_RejectedMutationIsPretty(t *testing.T) {
 	}
 	if result := decodeResponse(t, resp); len(result.Errors) != 1 {
 		t.Fatalf("errors = %v, want one", result.Errors)
+	}
+}
+
+func TestHandler_RejectedMutationUsesFormatErrorAndResultCallback(t *testing.T) {
+	count := 0
+	var callbackBody []byte
+	var callbackParams *graphql.Params
+	h := handler.New(&handler.Config{
+		Schema: counterSchema(t, &count),
+		FormatErrorFn: func(err error) gqlerrors.FormattedError {
+			return gqlerrors.NewFormattedError("formatted: " + err.Error())
+		},
+		ResultCallbackFn: func(ctx context.Context, params *graphql.Params, result *graphql.Result, responseBody []byte) {
+			callbackParams = params
+			callbackBody = responseBody
+		},
+	})
+	req := httptest.NewRequest("GET", "/graphql?"+url.Values{"query": {"mutation { inc }"}}.Encode(), nil)
+	resp := httptest.NewRecorder()
+	h.ServeHTTP(resp, req)
+	if resp.Code != http.StatusMethodNotAllowed || count != 0 {
+		t.Fatalf("status = %d, mutation ran = %v", resp.Code, count != 0)
+	}
+	body := resp.Body.String()
+	if string(callbackBody) != body {
+		t.Fatalf("callback body = %q, response = %q", callbackBody, body)
+	}
+	if callbackParams == nil || callbackParams.RequestString != "mutation { inc }" {
+		t.Fatalf("callback params = %+v", callbackParams)
+	}
+	result := decodeResponse(t, resp)
+	if len(result.Errors) != 1 || result.Errors[0].Message != "formatted: Mutations must be sent with POST." {
+		t.Fatalf("errors = %v", result.Errors)
 	}
 }
