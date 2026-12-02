@@ -141,13 +141,12 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 		OperationName:  opts.OperationName,
 		Context:        ctx,
 	}
-	if h.rootObjectFn != nil {
-		params.RootObject = h.rootObjectFn(ctx, r)
-	}
-
 	if !acceptsMutations(r) && selectsMutation(opts) {
 		h.rejectMutation(ctx, w, r, &params)
 		return
+	}
+	if h.rootObjectFn != nil {
+		params.RootObject = h.rootObjectFn(ctx, r)
 	}
 
 	result := graphql.Do(params)
