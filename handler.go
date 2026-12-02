@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/ioutil"
 	"mime"
@@ -135,11 +134,6 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 	// get query
 	opts := NewRequestOptions(r)
 
-	if !acceptsMutations(r) && selectsMutation(opts) {
-		rejectMutation(w, r, h.pretty)
-		return
-	}
-
 	// execute graphql query
 	params := graphql.Params{
 		Schema:         *h.Schema,
@@ -148,9 +142,14 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 		OperationName:  opts.OperationName,
 		Context:        ctx,
 	}
+	if !acceptsMutations(r) && selectsMutation(opts) {
+		h.rejectMutation(ctx, w, r, &params)
+		return
+	}
 	if h.rootObjectFn != nil {
 		params.RootObject = h.rootObjectFn(ctx, r)
 	}
+
 	result := graphql.Do(params)
 
 	if formatErrorFn := h.formatErrorFn; formatErrorFn != nil && len(result.Errors) > 0 {
@@ -231,6 +230,10 @@ func acceptsMutations(r *http.Request) bool {
 // document that does not parse, or does not select one operation, is left to
 // graphql.Do, which reports the error without executing anything.
 func selectsMutation(opts *RequestOptions) bool {
+	// A mutation needs the keyword, so most queries skip the parse.
+	if !strings.Contains(opts.Query, "mutation") {
+		return false
+	}
 	doc, err := parser.Parse(parser.ParseParams{Source: opts.Query})
 	if err != nil {
 		return false
@@ -253,10 +256,12 @@ func selectsMutation(opts *RequestOptions) bool {
 	return selected != nil && selected.Operation == ast.OperationTypeMutation
 }
 
-// rejectMutation answers a mutation that r may not run: 405 for methods
-// other than POST, as the GraphQL over HTTP specification requires, and 415
-// for POST bodies of another content type.
-func rejectMutation(w http.ResponseWriter, r *http.Request, pretty bool) {
+// rejectMutation answers a mutation that r may not run, without executing
+// it: 405 for methods other than POST, as the GraphQL over HTTP
+// specification requires, and 415 for POST bodies of another content type.
+// The error goes through FormatErrorFn and the response through
+// ResultCallbackFn, as for executed requests.
+func (h *Handler) rejectMutation(ctx context.Context, w http.ResponseWriter, r *http.Request, params *graphql.Params) {
 	status := http.StatusUnsupportedMediaType
 	message := "Mutations must be sent as " + ContentTypeJSON + " or " + ContentTypeGraphQL + "."
 	if r.Method != http.MethodPost {
@@ -264,9 +269,16 @@ func rejectMutation(w http.ResponseWriter, r *http.Request, pretty bool) {
 		message = "Mutations must be sent with POST."
 		w.Header().Set("Allow", http.MethodPost)
 	}
-	result := &graphql.Result{Errors: gqlerrors.FormatErrors(errors.New(message))}
+	// A *gqlerrors.Error, like the request errors graphql.Do reports, so
+	// that FormatErrorFn receives the same type.
+	err := gqlerrors.NewError(message, nil, "", nil, nil, nil)
+	formatted := gqlerrors.FormatError(err)
+	if h.formatErrorFn != nil {
+		formatted = h.formatErrorFn(err)
+	}
+	result := &graphql.Result{Errors: []gqlerrors.FormattedError{formatted}}
 	var buff []byte
-	if pretty {
+	if h.pretty {
 		buff, _ = json.MarshalIndent(result, "", "\t")
 	} else {
 		buff, _ = json.Marshal(result)
@@ -274,6 +286,9 @@ func rejectMutation(w http.ResponseWriter, r *http.Request, pretty bool) {
 	w.Header().Add("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = w.Write(buff)
+	if h.resultCallbackFn != nil {
+		h.resultCallbackFn(ctx, params, result, buff)
+	}
 }
 
 // ServeHTTP provides an entrypoint into executing graphQL queries.
