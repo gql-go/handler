@@ -137,7 +137,8 @@ func TestHandler_RejectedMutationUsesFormatErrorAndResultCallback(t *testing.T) 
 	h := handler.New(&handler.Config{
 		Schema: counterSchema(t, &count),
 		FormatErrorFn: func(err error) gqlerrors.FormattedError {
-			return gqlerrors.NewFormattedError("formatted: " + err.Error())
+			// Formatters often assume the type graphql.Do reports.
+			return gqlerrors.NewFormattedError("formatted: " + err.(*gqlerrors.Error).Message)
 		},
 		ResultCallbackFn: func(ctx context.Context, params *graphql.Params, result *graphql.Result, responseBody []byte) {
 			callbackParams = params
