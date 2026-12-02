@@ -24,10 +24,11 @@ const (
 	ContentTypeFormURLEncoded = "application/x-www-form-urlencoded"
 )
 
-// ResultCallbackFn is called after the response is written, with the
-// request's params, the result and the bytes sent. For a mutation rejected
-// because of the request's method or content type, nothing is executed and
-// params.RootObject is nil, since RootObjectFn does not run.
+// ResultCallbackFn is called after a JSON response is written, with the
+// request's params, the result and the encoded body passed to Write. It is
+// not called when GraphiQL or Playground is served instead. For a mutation
+// rejected because of the request's method or content type, nothing is
+// executed and params.RootObject is nil, since RootObjectFn does not run.
 type ResultCallbackFn func(ctx context.Context, params *graphql.Params, result *graphql.Result, responseBody []byte)
 
 type Handler struct {
