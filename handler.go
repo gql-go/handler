@@ -2,8 +2,10 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/ioutil"
+	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,6 +15,8 @@ import (
 	"context"
 
 	"github.com/gql-go/graphql/gqlerrors"
+	"github.com/gql-go/graphql/language/ast"
+	"github.com/gql-go/graphql/language/parser"
 )
 
 const (
@@ -131,6 +135,11 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 	// get query
 	opts := NewRequestOptions(r)
 
+	if !acceptsMutations(r) && selectsMutation(opts) {
+		rejectMutation(w, r, h.pretty)
+		return
+	}
+
 	// execute graphql query
 	params := graphql.Params{
 		Schema:         *h.Schema,
@@ -201,6 +210,70 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 	if h.resultCallbackFn != nil {
 		h.resultCallbackFn(ctx, &params, result, buff)
 	}
+}
+
+// acceptsMutations reports whether r may run a mutation: a POST whose
+// content type a browser only sends to another site after a CORS preflight.
+// GET requests and form or plain text bodies can come from any site, so a
+// mutation in them could run with a signed-in user's cookies.
+func acceptsMutations(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil {
+		return false
+	}
+	return mediaType == ContentTypeJSON || mediaType == ContentTypeGraphQL
+}
+
+// selectsMutation reports whether opts selects a mutation operation. A
+// document that does not parse, or does not select one operation, is left to
+// graphql.Do, which reports the error without executing anything.
+func selectsMutation(opts *RequestOptions) bool {
+	doc, err := parser.Parse(parser.ParseParams{Source: opts.Query})
+	if err != nil {
+		return false
+	}
+	var selected *ast.OperationDefinition
+	for _, def := range doc.Definitions {
+		op, ok := def.(*ast.OperationDefinition)
+		if !ok {
+			continue
+		}
+		if opts.OperationName == "" {
+			if selected != nil {
+				return false
+			}
+			selected = op
+		} else if op.Name != nil && op.Name.Value == opts.OperationName {
+			selected = op
+		}
+	}
+	return selected != nil && selected.Operation == ast.OperationTypeMutation
+}
+
+// rejectMutation answers a mutation that r may not run: 405 for methods
+// other than POST, as the GraphQL over HTTP specification requires, and 415
+// for POST bodies of another content type.
+func rejectMutation(w http.ResponseWriter, r *http.Request, pretty bool) {
+	status := http.StatusUnsupportedMediaType
+	message := "Mutations must be sent as " + ContentTypeJSON + " or " + ContentTypeGraphQL + "."
+	if r.Method != http.MethodPost {
+		status = http.StatusMethodNotAllowed
+		message = "Mutations must be sent with POST."
+		w.Header().Set("Allow", http.MethodPost)
+	}
+	result := &graphql.Result{Errors: gqlerrors.FormatErrors(errors.New(message))}
+	var buff []byte
+	if pretty {
+		buff, _ = json.MarshalIndent(result, "", "\t")
+	} else {
+		buff, _ = json.Marshal(result)
+	}
+	w.Header().Add("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = w.Write(buff)
 }
 
 // ServeHTTP provides an entrypoint into executing graphQL queries.
