@@ -90,7 +90,9 @@ Mutations run only from a `POST` with an `application/json` or
 CORS preflight, so other sites cannot make a signed-in user's browser run a
 mutation. A mutation in a `GET` request gets `405 Method Not Allowed`, and one
 in a `POST` of another content type gets `415 Unsupported Media Type`. Queries
-are accepted in every form.
+are accepted in every form. Before `v0.4.1` and `v0.3.2`, mutations ran from any
+of these forms
+([GHSA-4gfj-j6mf-x2mh](https://github.com/gql-go/handler/security/advisories/GHSA-4gfj-j6mf-x2mh)).
 
 `NewRequestOptions` exposes this parsing on its own, for servers that execute the
 operation themselves. Those servers need the same check before running a
