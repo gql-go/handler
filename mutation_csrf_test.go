@@ -67,6 +67,7 @@ func TestHandler_MutationsNeedPreflightedRequests(t *testing.T) {
 		{name: "GET named mutation", method: "GET", target: "/graphql?" + url.Values{"query": {"query Q { count } mutation M { inc }"}, "operationName": {"M"}}.Encode(), wantStatus: 405, wantAllow: "POST"},
 		{name: "GET named query next to a mutation", method: "GET", target: "/graphql?" + url.Values{"query": {"query Q { count } mutation M { inc }"}, "operationName": {"Q"}}.Encode(), wantStatus: 200},
 		{name: "GET query", method: "GET", target: get("{ count }"), wantStatus: 200},
+		{name: "GET mutation with a fragment", method: "GET", target: get("fragment F on Mutation { inc } mutation { ...F }"), wantStatus: 405, wantAllow: "POST"},
 		{name: "form mutation", method: "POST", target: "/graphql", contentType: "application/x-www-form-urlencoded", body: form("mutation { inc }"), wantStatus: 415},
 		{name: "form query", method: "POST", target: "/graphql", contentType: "application/x-www-form-urlencoded", body: form("{ count }"), wantStatus: 200},
 		{name: "text/plain mutation", method: "POST", target: "/graphql", contentType: "text/plain", body: `{"query":"mutation { inc }"}`, wantStatus: 415},
@@ -107,5 +108,22 @@ func TestHandler_MutationsNeedPreflightedRequests(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestHandler_RejectedMutationIsPretty(t *testing.T) {
+	count := 0
+	h := handler.New(&handler.Config{Schema: counterSchema(t, &count), Pretty: true})
+	req := httptest.NewRequest("GET", "/graphql?"+url.Values{"query": {"mutation { inc }"}}.Encode(), nil)
+	resp := httptest.NewRecorder()
+	h.ServeHTTP(resp, req)
+	if resp.Code != http.StatusMethodNotAllowed || count != 0 {
+		t.Fatalf("status = %d, mutation ran = %v", resp.Code, count != 0)
+	}
+	if body := resp.Body.String(); !strings.Contains(body, "\n\t") {
+		t.Fatalf("body is not indented: %q", body)
+	}
+	if result := decodeResponse(t, resp); len(result.Errors) != 1 {
+		t.Fatalf("errors = %v, want one", result.Errors)
 	}
 }
