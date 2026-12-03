@@ -1,6 +1,7 @@
 # handler
 
 [![CI](https://github.com/gql-go/handler/actions/workflows/ci.yml/badge.svg)](https://github.com/gql-go/handler/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/gql-go/handler?sort=semver)](https://github.com/gql-go/handler/releases/latest)
 [![Coverage](https://codecov.io/gh/gql-go/handler/graph/badge.svg)](https://codecov.io/gh/gql-go/handler)
 [![Go Reference](https://pkg.go.dev/badge/github.com/gql-go/handler.svg)](https://pkg.go.dev/github.com/gql-go/handler)
 
