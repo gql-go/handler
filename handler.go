@@ -1,9 +1,10 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
-	"io/ioutil"
+	"io"
 	"mime"
 	"net/http"
 	"net/url"
@@ -41,6 +42,8 @@ type Handler struct {
 	rootObjectFn     RootObjectFn
 	resultCallbackFn ResultCallbackFn
 	formatErrorFn    func(err error) gqlerrors.FormattedError
+
+	restoreRequestBody bool
 }
 
 type RequestOptions struct {
@@ -76,6 +79,14 @@ func getFromForm(values url.Values) *RequestOptions {
 
 // RequestOptions Parses a http.Request into GraphQL request options struct
 func NewRequestOptions(r *http.Request) *RequestOptions {
+	return newRequestOptions(r, false)
+}
+
+// newRequestOptions parses r. With restoreBody set, r.Body is replaced by a
+// reader over the bytes that were consumed, so later readers see the full body.
+// This covers JSON and application/graphql bodies only: a form-urlencoded body
+// is consumed by ParseForm as before.
+func newRequestOptions(r *http.Request, restoreBody bool) *RequestOptions {
 	if reqOpt := getFromForm(r.URL.Query()); reqOpt != nil {
 		return reqOpt
 	}
@@ -95,7 +106,10 @@ func NewRequestOptions(r *http.Request) *RequestOptions {
 
 	switch contentType {
 	case ContentTypeGraphQL:
-		body, err := ioutil.ReadAll(r.Body)
+		body, err := io.ReadAll(r.Body)
+		if restoreBody {
+			r.Body = replayBody(body, err, r.Body)
+		}
 		if err != nil {
 			return &RequestOptions{}
 		}
@@ -117,7 +131,10 @@ func NewRequestOptions(r *http.Request) *RequestOptions {
 		fallthrough
 	default:
 		var opts RequestOptions
-		body, err := ioutil.ReadAll(r.Body)
+		body, err := io.ReadAll(r.Body)
+		if restoreBody {
+			r.Body = replayBody(body, err, r.Body)
+		}
 		if err != nil {
 			return &opts
 		}
@@ -133,11 +150,31 @@ func NewRequestOptions(r *http.Request) *RequestOptions {
 	}
 }
 
+// replayBody returns a body that yields the bytes read so far, then the error
+// that stopped the read (for example *http.MaxBytesError), or io.EOF if there
+// was none. Closing it closes the original body.
+func replayBody(body []byte, readErr error, orig io.Closer) io.ReadCloser {
+	var rest io.Reader = bytes.NewReader(nil)
+	if readErr != nil {
+		rest = errReader{readErr}
+	}
+	return readCloser{io.MultiReader(bytes.NewReader(body), rest), orig}
+}
+
+type errReader struct{ err error }
+
+func (e errReader) Read([]byte) (int, error) { return 0, e.err }
+
+type readCloser struct {
+	io.Reader
+	io.Closer
+}
+
 // ContextHandler provides an entrypoint into executing graphQL queries with a
 // user-provided context.
 func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *http.Request) {
 	// get query
-	opts := NewRequestOptions(r)
+	opts := newRequestOptions(r, h.restoreRequestBody)
 
 	// execute graphql query
 	params := graphql.Params{
@@ -325,6 +362,13 @@ type Config struct {
 	RootObjectFn     RootObjectFn
 	ResultCallbackFn ResultCallbackFn
 	FormatErrorFn    func(err error) gqlerrors.FormattedError
+
+	// RestoreRequestBody leaves r.Body readable from the start after the
+	// handler has parsed a JSON or application/graphql request, so RootObjectFn
+	// and the code around the handler can read the body. A form-urlencoded body
+	// is still consumed by ParseForm; read its fields with r.FormValue or
+	// r.PostForm. The default keeps the body consumed.
+	RestoreRequestBody bool
 }
 
 func NewConfig() *Config {
@@ -357,5 +401,7 @@ func New(p *Config) *Handler {
 		rootObjectFn:     p.RootObjectFn,
 		resultCallbackFn: p.ResultCallbackFn,
 		formatErrorFn:    p.FormatErrorFn,
+
+		restoreRequestBody: p.RestoreRequestBody,
 	}
 }
