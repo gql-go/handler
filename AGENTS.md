@@ -30,8 +30,9 @@ server-sent events, persisted queries) land in this repository.
 
 ### 1. Backward compatibility with `v0.2.4`
 
-Code written against `graphql-go/handler` `v0.2.4` must keep compiling and
-behaving the same way.
+Code written against `graphql-go/handler` `v0.2.4` must keep compiling, and keep
+behaving the same way wherever its behaviour was correct. The reasoning is in
+the migration guide of `gql-go/graphql`, under "Why some behaviour changes".
 
 - Changes are additive: a new field on `Config`, a new function next to the
   existing one. Never remove or change the signature of an exported symbol.
@@ -42,16 +43,30 @@ behaving the same way.
   long as a comparable struct stays comparable (no slice, map or func field),
   since callers may compare it or use it as a map key; the API check reports
   lost comparability.
-- **A change in behaviour is opt-in.** It is enabled through explicit
-  configuration (a new `Config` field, option or function); the default stays
-  as it was. This applies to bug fixes too when existing users may depend on
-  the current behaviour: fix it behind an option, and propose the new default
-  for a future major version instead.
-- **Security fixes are the exception.** When a vulnerability cannot be fixed
-  safely behind an option, the maintainers may change the default behaviour,
-  even in a patch release. The security advisory and the release notes state
-  what changed and what users must do. See the
-  [security policy](https://github.com/gql-go/.github/blob/master/SECURITY.md).
+- **A behaviour change is a fix or an opt-in.**
+  - *Fixes change the default.* A panic, a data race, a hang or leak, a
+    result that changes between runs, a response that is not valid for the
+    request, and behaviour that contradicts the GraphQL over HTTP
+    specification and `graphql-http` with no valid use are fixed directly,
+    without an option.
+  - *Valid behaviour is kept, and the new one is opt-in.* When the current
+    behaviour is valid and code may reasonably depend on it, the new behaviour
+    is enabled through explicit configuration (a new `Config` field, option or
+    function) and the default stays as it was.
+  - *Security fixes* change the default when a vulnerability cannot be fixed
+    safely behind an option, even in a patch release. The security advisory
+    and the release notes state what changed and what users must do. See the
+    [security policy](https://github.com/gql-go/.github/blob/master/SECURITY.md).
+
+  When it is unclear whether the current behaviour is valid, the change is
+  opt-in, unless a maintainer decides otherwise in the pull request.
+- **Every behaviour change is documented.** A change that code which worked
+  before can observe, a fix included, gets an entry in the
+  [Upgrading guide](https://gql-go.github.io/graphql/docs/upgrading/), which
+  lives in `gql-go/graphql` (`docs/content/docs/upgrading.md`), under
+  "gql-go/handler next release": who is affected, what changed, and how to
+  adjust the code. Open that pull request alongside this one, and rename the
+  section to the version before releasing.
 - The inherited test suite keeps passing, and its existing cases and assertions
   stay as they are: never change or remove one to make a change pass.
   Extending an inherited table-driven test with new cases is fine as long as
@@ -65,7 +80,8 @@ The handler follows the
 and uses [`graphql-http`](https://github.com/graphql/graphql-http) as the
 reference for behaviour. A difference from the specification is a bug or a
 roadmap item, not a design choice. When the specification and `v0.2.4`
-disagree, rule 1 wins: the compliant behaviour is added as an opt-in.
+disagree, rule 1 decides: the compliant behaviour replaces the old one when the
+old one has no valid use, and is added as an opt-in otherwise.
 
 ### 3. Usage patterns that must keep working
 
