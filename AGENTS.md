@@ -63,10 +63,10 @@ the migration guide of `gql-go/graphql`, under "Why some behaviour changes".
 - **Every behaviour change is documented.** A change that code which worked
   before can observe, a fix included, gets an entry in the
   [Upgrading guide](https://gql-go.github.io/graphql/docs/upgrading/), which
-  lives in `gql-go/graphql` (`docs/content/docs/upgrading.md`), under
-  "gql-go/handler next release": who is affected, what changed, and how to
-  adjust the code. Open that pull request alongside this one, and rename the
-  section to the version before releasing.
+  lives in `gql-go/graphql`, under "Next release" in its `gql-go/handler` page
+  (`docs/content/docs/upgrading/handler.md`): who is affected, what changed,
+  and how to adjust the code. Open that pull request alongside this one, and
+  rename the section to the version before releasing.
 - The inherited test suite keeps passing, and its existing cases and assertions
   stay as they are: never change or remove one to make a change pass.
   Extending an inherited table-driven test with new cases is fine as long as
