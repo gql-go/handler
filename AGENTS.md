@@ -253,9 +253,7 @@ fix; a suspicion with no such scenario is reported as unverified.
    exported symbol removed, renamed or with a changed signature; a field added
    to a comparable struct that makes it non-comparable (a slice, map or func
    field). Run `.github/scripts/apidiff.sh` against the base branch and report
-   its output rather than judging by hand. A change to the code behind one of
-   rule 3's usage patterns, exported or not, comes with a test that pins the
-   pattern.
+   its output rather than judging by hand.
 3. **Fix or opt-in.** A behaviour change that working code can observe is a fix
    by rule 1's definition, a security fix, or opt-in behind new configuration
    with the default unchanged. A default changed for behaviour that is valid
@@ -272,9 +270,11 @@ fix; a suspicion with no such scenario is reported as unverified.
 6. **Specification compliance** (rule 2). New or changed behaviour that differs
    from the GraphQL over HTTP specification or from `graphql-http` is a bug or a
    roadmap item, not a design choice; rule 1 decides whether its fix changes the
-   default.
+   default. Report one that the pull request does not name, with its issue.
 7. **Tests present.** Every feature and every fix comes with a test, error
-   paths included, next to the code.
+   paths included, next to the code. A change that touches code near one of
+   rule 3's usage patterns, exported or not, comes with a test that pins the
+   pattern.
 8. **Comments.** As in [Comments](#comments).
 9. **Scope.** Every changed line traces to the stated task: no reformatted,
    renamed or reordered neighbours, no rewritten existing comments, no change
