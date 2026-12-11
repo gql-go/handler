@@ -257,8 +257,9 @@ fix; a suspicion with no such scenario is reported as unverified.
    report its output rather than judging by hand.
 3. **Fix or opt-in.** A behaviour change that working code can observe is a fix
    by rule 1's definition, a security fix, or opt-in behind new configuration
-   with the default unchanged. Name the code that depends on the old
-   behaviour when the default changes for valid behaviour.
+   with the default unchanged. A default changed for valid behaviour without
+   a maintainer's decision in the pull request is a finding; name the code
+   that depends on the old behaviour.
 4. **Upgrading guide.** Any observable behaviour change, fixes included, has an
    entry under "Next release" in the `gql-go/handler` page of the Upgrading
    guide in `gql-go/graphql`, in a pull request opened alongside. A fix that
