@@ -209,10 +209,10 @@ comments end with a period (`godot`). Length and content are checked in review.
 - Exception: a pull request that brings over commits from
   `graphql-go/handler` or `graphql-go/graphql` keeps the original commits and
   their authors, and is **rebase-merged**. Label it `port-from-upstream`.
-- Before each push to a pull request, review the change against the
-  [code review rules](#code-review-rules). A change an AI agent wrote is
-  reviewed by a session or subagent that did not write it. Fix or answer each
-  finding before pushing, and state the result in the pull request
+- Before each push of a pull request branch, the first included, review the
+  change against the [code review rules](#code-review-rules). A change an AI
+  agent wrote is reviewed by a session or subagent that did not write it. Fix or
+  answer each finding before pushing, and state the result in the pull request
   description.
 - [Sourcery](https://sourcery.ai/) reviews each pull request when it is
   opened and again after each of its first five pushes. Ask it for a fresh
@@ -252,14 +252,16 @@ fix; a suspicion with no such scenario is reported as unverified.
 2. **Compatibility with `v0.2.4`** (rule 1), on any change to exported API: an
    exported symbol removed, renamed or with a changed signature; a field added
    to a comparable struct that makes it non-comparable (a slice, map or func
-   field); anything in rule 3's list of usage patterns touched without a test
-   that pins it. Run `.github/scripts/apidiff.sh` against the base branch and
-   report its output rather than judging by hand.
+   field). Run `.github/scripts/apidiff.sh` against the base branch and report
+   its output rather than judging by hand. A change to the code behind one of
+   rule 3's usage patterns, exported or not, comes with a test that pins the
+   pattern.
 3. **Fix or opt-in.** A behaviour change that working code can observe is a fix
    by rule 1's definition, a security fix, or opt-in behind new configuration
-   with the default unchanged. A default changed for valid behaviour without
-   a maintainer's decision in the pull request is a finding; name the code
-   that depends on the old behaviour.
+   with the default unchanged. A default changed for behaviour that is valid
+   is a finding; name the code that depends on the old behaviour. Only when it
+   is unclear whether the behaviour is valid may a maintainer decide in the
+   pull request that the default changes.
 4. **Upgrading guide.** Any observable behaviour change, fixes included, has an
    entry under "Next release" in the `gql-go/handler` page of the Upgrading
    guide in `gql-go/graphql`, in a pull request opened alongside. A fix that
@@ -268,8 +270,9 @@ fix; a suspicion with no such scenario is reported as unverified.
 5. **Inherited tests.** No existing case or assertion changed or removed. New
    cases in an inherited table keep every existing case as it is.
 6. **Specification compliance** (rule 2). New or changed behaviour that differs
-   from the GraphQL over HTTP specification or from `graphql-http` without
-   saying so.
+   from the GraphQL over HTTP specification or from `graphql-http` is a bug or a
+   roadmap item, not a design choice; rule 1 decides whether its fix changes the
+   default.
 7. **Tests present.** Every feature and every fix comes with a test, error
    paths included, next to the code.
 8. **Comments.** As in [Comments](#comments).
