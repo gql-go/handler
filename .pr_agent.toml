@@ -1,0 +1,48 @@
+# PR-Agent settings for /review and /ask. The workflow in
+# .github/workflows/pr-agent.yml sets the model, the credentials and the
+# context limits. The review rules restate the repository-specific code
+# review rules of AGENTS.md, which PR-Agent also reads as context; keep
+# them in sync.
+
+[pr_reviewer]
+require_ticket_analysis_review = false
+extra_instructions = '''
+A violation of items 1 to 5 of the AGENTS.md code review rules
+(correctness, compatibility with v0.2.4, fix or opt-in, Upgrading guide,
+inherited tests) is P1.
+
+- Exported API compatibility: code written against graphql-go/handler
+  v0.2.4 must keep compiling. Flag as P1 an exported function, method, type,
+  constant, variable or struct field that is removed, renamed, or whose
+  signature changes. Updating the callers inside this repository does not
+  make it compatible. Also flag a new field of slice, map or func type on an
+  exported struct that had no such field before, since the struct stops
+  being comparable; a struct that already has one was never comparable.
+- Responses: flag a change to the status code, content type, headers or body
+  that a request receives, unless it is a fix of a panic, data race, hang or
+  leak, a result that changes between runs, a response that is not valid for
+  the request, or behaviour that contradicts the GraphQL over HTTP
+  specification and graphql-http with no valid use; opt-in behind new
+  configuration with the default unchanged; a security fix; or a default
+  change a maintainer decided in the pull request because the validity of
+  the old behaviour was unclear. Behaviour that differs from the GraphQL
+  over HTTP specification or from graphql-http is a finding when the pull
+  request does not name the difference and its issue.
+- Usage pattern: NewRequestOptions called outside the handler to parse an
+  *http.Request into RequestOptions (Query, Variables, OperationName), from
+  the query string and from POST bodies sent as JSON, application/graphql or
+  form-urlencoded, including variables sent as a JSON string. Flag as P1 a
+  change that breaks it, and ask for a test when a change touches code near
+  it.
+- Upgrading guide: an observable behaviour change, fixes included, needs an
+  entry under "Next release" in the gql-go/handler page of the Upgrading
+  guide in gql-go/graphql, in a pull request opened alongside; flag it when
+  the description does not link one.
+- Inherited tests: flag as P1 any diff that changes or deletes an existing
+  expected value, assertion or case. Adding new cases or tests is fine.
+- Dependencies: a requirement on gql-go/graphql must point to a released
+  version, not a pseudo-version or a replace directive.
+- Tests and examples: review _test.go files with the same care as
+  production code. Flag a test that cannot fail for the behaviour its name
+  or comment claims to check.
+'''
