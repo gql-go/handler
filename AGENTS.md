@@ -214,13 +214,14 @@ comments end with a period (`godot`). Length and content are checked in review.
   change an AI agent wrote is reviewed by a session or subagent that did not
   write it. Fix or answer each finding before pushing, and state the result in
   the pull request description.
-- [PR-Agent](https://github.com/The-PR-Agent/pr-agent) reviews a pull request
-  when someone with write access to the repository comments `/review` on it,
-  and answers questions about it asked with `/ask "..."`; comments from others
-  are ignored. It runs in the `PR-Agent` workflow, with the review rules in
-  `.pr_agent.toml` and this file as context, and never runs on its own. Its
-  review is advisory: it is not a required check and does not replace a
-  maintainer's approval.
+- [PR-Agent](https://github.com/The-PR-Agent/pr-agent) reviews each pull
+  request to `master`, except those opened by bots, once: when it is opened
+  or marked ready for review, not on later pushes. Someone with write access
+  to the repository asks for a fresh review with a `/review` comment, and for
+  answers about the change with `/ask "..."`; comments from others are
+  ignored. It runs in the `PR-Agent` workflow, with the review rules in
+  `.pr_agent.toml` and this file as context. Its review is advisory: it is
+  not a required check and does not replace a maintainer's approval.
 - Address each review comment, from people or automated reviewers, with a
   change or a reply explaining why not.
 
