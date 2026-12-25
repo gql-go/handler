@@ -44,6 +44,7 @@ type Handler struct {
 	formatErrorFn    func(err error) gqlerrors.FormattedError
 
 	restoreRequestBody bool
+	planCache          *graphql.PlanCache
 }
 
 type RequestOptions struct {
@@ -183,6 +184,7 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 		VariableValues: opts.Variables,
 		OperationName:  opts.OperationName,
 		Context:        ctx,
+		PlanCache:      h.planCache,
 	}
 	if !acceptsMutations(r) && selectsMutation(opts) {
 		h.rejectMutation(ctx, w, r, &params)
@@ -369,6 +371,12 @@ type Config struct {
 	// is still consumed by ParseForm; read its fields with r.FormValue or
 	// r.PostForm. The default keeps the body consumed.
 	RestoreRequestBody bool
+
+	// PlanCache is the graphql.Params.PlanCache of each request, so that a
+	// repeated query skips validation and planning. Nil, the default, plans
+	// every request. The cache may be shared with other handlers and with
+	// code that calls graphql.Do.
+	PlanCache *graphql.PlanCache
 }
 
 func NewConfig() *Config {
@@ -403,5 +411,6 @@ func New(p *Config) *Handler {
 		formatErrorFn:    p.FormatErrorFn,
 
 		restoreRequestBody: p.RestoreRequestBody,
+		planCache:          p.PlanCache,
 	}
 }
