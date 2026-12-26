@@ -1,11 +1,14 @@
 package handler_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/gql-go/graphql"
+	"github.com/gql-go/graphql/gqlerrors"
 	"github.com/gql-go/graphql/testutil"
 	"github.com/gql-go/handler"
 )
@@ -116,5 +119,69 @@ func TestRenderGraphiQL(t *testing.T) {
 				t.Fatalf("%s: wrong body, expected %s to contain %s", tcID, body, tc.expectedBodyContains)
 			}
 		})
+	}
+}
+
+func TestRenderGraphiQLExecutesOnce(t *testing.T) {
+	calls := 0
+	schema, err := graphql.NewSchema(graphql.SchemaConfig{
+		Query: graphql.NewObject(graphql.ObjectConfig{
+			Name: "Query",
+			Fields: graphql.Fields{
+				"fail": &graphql.Field{
+					Type: graphql.String,
+					Resolve: func(p graphql.ResolveParams) (interface{}, error) {
+						return nil, errors.New("internal detail")
+					},
+				},
+			},
+		}),
+		Mutation: graphql.NewObject(graphql.ObjectConfig{
+			Name: "Mutation",
+			Fields: graphql.Fields{
+				"increment": &graphql.Field{
+					Type: graphql.Int,
+					Resolve: func(p graphql.ResolveParams) (interface{}, error) {
+						calls++
+						return calls, nil
+					},
+				},
+			},
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := handler.New(&handler.Config{
+		Schema:   &schema,
+		GraphiQL: true,
+		FormatErrorFn: func(err error) gqlerrors.FormattedError {
+			return gqlerrors.FormattedError{Message: "masked"}
+		},
+	})
+
+	serve := func(query string) string {
+		req := httptest.NewRequest(http.MethodPost, "/graphql", strings.NewReader(`{"query":"`+query+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "text/html")
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if got := rr.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
+			t.Fatalf("content type = %q, want the GraphiQL page", got)
+		}
+		return rr.Body.String()
+	}
+
+	serve("mutation { increment }")
+	if calls != 1 {
+		t.Errorf("the mutation ran %d times, want 1", calls)
+	}
+
+	body := serve("{ fail }")
+	if strings.Contains(body, "internal detail") {
+		t.Error("the page shows an error that FormatErrorFn did not format")
+	}
+	if !strings.Contains(body, "masked") {
+		t.Error("the page does not show the error formatted by FormatErrorFn")
 	}
 }
