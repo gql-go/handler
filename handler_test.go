@@ -528,6 +528,41 @@ func restoreSchema(t *testing.T) graphql.Schema {
 	return schema
 }
 
+// A repeated query served through the handler is validated and planned
+// once, with the result an uncached request gives.
+func TestHandler_PlanCache(t *testing.T) {
+	cache := graphql.NewPlanCache(graphql.PlanCacheOptions{})
+	cached := handler.New(&handler.Config{Schema: &testutil.StarWarsSchema, PlanCache: cache})
+	uncached := handler.New(&handler.Config{Schema: &testutil.StarWarsSchema})
+	request := func() *http.Request {
+		req, _ := http.NewRequest("GET", "/graphql?query={hero{name}}", nil)
+		return req
+	}
+	want, _ := executeTest(t, uncached, request())
+	if len(want.Errors) != 0 {
+		t.Fatalf("the query failed: %v", want.Errors)
+	}
+	for i := range 3 {
+		if got, _ := executeTest(t, cached, request()); !reflect.DeepEqual(got, want) {
+			t.Fatalf("request %d: %v", i, testutil.Diff(want, got))
+		}
+	}
+	if hits, misses := cache.HitsMisses(); hits != 2 || misses != 1 {
+		t.Errorf("hits = %d, misses = %d, want 2 and 1", hits, misses)
+	}
+
+	// A mutation the handler rejects never reaches the cache.
+	req, _ := http.NewRequest("GET", "/graphql?query=mutation{x}", nil)
+	resp := httptest.NewRecorder()
+	cached.ServeHTTP(resp, req)
+	if resp.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("status = %d, want 405", resp.Code)
+	}
+	if hits, misses := cache.HitsMisses(); hits != 2 || misses != 1 {
+		t.Errorf("after the rejected mutation: hits = %d, misses = %d", hits, misses)
+	}
+}
+
 func TestHandler_RestoreRequestBody_KeepsOriginalCloser(t *testing.T) {
 	for _, tc := range []struct{ contentType, body string }{
 		{handler.ContentTypeJSON, `{"query":"{ a }"}`},
