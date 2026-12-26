@@ -210,7 +210,7 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 			if h.graphiqlConfig != nil {
 				endpoint = h.graphiqlConfig.Endpoint
 			}
-			renderGraphiQL(w, params, endpoint)
+			renderGraphiQL(w, params, result, endpoint)
 			return
 		}
 	}

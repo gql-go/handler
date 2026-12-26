@@ -19,7 +19,7 @@ type graphiqlData struct {
 }
 
 // renderGraphiQL renders the GraphiQL GUI
-func renderGraphiQL(w http.ResponseWriter, params graphql.Params, endpoint string) {
+func renderGraphiQL(w http.ResponseWriter, params graphql.Params, result *graphql.Result, endpoint string) {
 	t := template.New("GraphiQL")
 	t, err := t.Parse(graphiqlTemplate)
 	if err != nil {
@@ -43,7 +43,7 @@ func renderGraphiQL(w http.ResponseWriter, params graphql.Params, endpoint strin
 	if params.RequestString == "" {
 		resString = ""
 	} else {
-		result, err := json.MarshalIndent(graphql.Do(params), "", "  ")
+		result, err := json.MarshalIndent(result, "", "  ")
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
