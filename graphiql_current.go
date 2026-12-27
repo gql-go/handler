@@ -122,7 +122,8 @@ add "&raw" to the end of the URL within a browser.
     function onTabChange({ tabs, activeTabIndex }) {
       const tab = tabs[activeTabIndex];
       const shareable = !/\bmutation\b/.test(tab.query || '');
-      history.replaceState(null, '', pageURL(shareable ? tab : {}));
+      history.replaceState(null, '',
+        pageURL(shareable ? tab : {}) + window.location.hash);
     }
 
     // Shows the result of the operation the page was requested with, and
