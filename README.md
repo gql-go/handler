@@ -45,6 +45,10 @@ func main() {
 }
 ```
 
+`GraphiQL` serves GraphiQL 0.11 by default. To serve GraphiQL 6, which has an
+editor for request headers, also set
+`GraphiQLConfig: &handler.GraphiQLConfig{Current: true}`.
+
 To serve GraphQL Playground instead of GraphiQL, set `GraphiQL: false` and
 `Playground: true`.
 

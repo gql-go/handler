@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -183,5 +184,84 @@ func TestRenderGraphiQLExecutesOnce(t *testing.T) {
 	}
 	if !strings.Contains(body, "masked") {
 		t.Error("the page does not show the error formatted by FormatErrorFn")
+	}
+}
+
+func TestRenderGraphiQLVersion(t *testing.T) {
+	const (
+		legacyPage  = "graphiql@0.11.11/graphiql.min.js"
+		currentPage = `"graphiql": "https://esm.sh/graphiql@6.`
+	)
+	query := url.Values{
+		"query":     {`query Q($id: String!) { human(id: $id) { name } } # </script>`},
+		"variables": {`{"id":"1000"}`},
+	}.Encode()
+
+	cases := map[string]struct {
+		config   *handler.GraphiQLConfig
+		query    string
+		contains []string
+		excludes []string
+	}{
+		"without a config": {
+			contains: []string{legacyPage},
+			excludes: []string{currentPage},
+		},
+		"with a config that does not ask for the current version": {
+			config:   &handler.GraphiQLConfig{Endpoint: "/api"},
+			contains: []string{legacyPage},
+			excludes: []string{currentPage},
+		},
+		"current version": {
+			config: &handler.GraphiQLConfig{Current: true},
+			contains: []string{
+				currentPage,
+				`url: "" || pageURL({})`,
+				`initialQuery: "" || undefined`,
+				`initialVariables: "" || undefined`,
+				`{ response: "" }`,
+			},
+			excludes: []string{legacyPage},
+		},
+		"current version with an endpoint": {
+			config:   &handler.GraphiQLConfig{Current: true, Endpoint: `/api"</script>`},
+			contains: []string{currentPage, `url: "/api\"\u003c/script\u003e" || pageURL({})`},
+		},
+		"current version with an operation": {
+			config: &handler.GraphiQLConfig{Current: true},
+			query:  query,
+			contains: []string{
+				`initialQuery: "query Q($id: String!) { human(id: $id) { name } } # \u003c/script\u003e" || undefined`,
+				`initialVariables: "{\n  \"id\": \"1000\"\n}" || undefined`,
+				`Luke Skywalker`,
+			},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/graphql?"+tc.query, nil)
+			req.Header.Set("Accept", "text/html")
+			rr := httptest.NewRecorder()
+			handler.New(&handler.Config{
+				Schema:         &testutil.StarWarsSchema,
+				GraphiQL:       true,
+				GraphiQLConfig: tc.config,
+			}).ServeHTTP(rr, req)
+
+			if got := rr.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
+				t.Errorf("content type = %q, want the GraphiQL page", got)
+			}
+			body := rr.Body.String()
+			for _, want := range tc.contains {
+				if !strings.Contains(body, want) {
+					t.Errorf("the page does not contain %s", want)
+				}
+			}
+			for _, not := range tc.excludes {
+				if strings.Contains(body, not) {
+					t.Errorf("the page contains %s", not)
+				}
+			}
+		})
 	}
 }

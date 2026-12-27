@@ -19,9 +19,13 @@ type graphiqlData struct {
 }
 
 // renderGraphiQL renders the GraphiQL GUI
-func renderGraphiQL(w http.ResponseWriter, params graphql.Params, result interface{}, endpoint string) {
+func renderGraphiQL(w http.ResponseWriter, params graphql.Params, result interface{}, config GraphiQLConfig) {
+	page := graphiqlTemplate
+	if config.Current {
+		page = graphiqlCurrentTemplate
+	}
 	t := template.New("GraphiQL")
-	t, err := t.Parse(graphiqlTemplate)
+	t, err := t.Parse(page)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -57,7 +61,7 @@ func renderGraphiQL(w http.ResponseWriter, params graphql.Params, result interfa
 		ResultString:    resString,
 		VariablesString: varsString,
 		OperationName:   params.OperationName,
-		Endpoint:        endpoint,
+		Endpoint:        config.Endpoint,
 	}
 	err = t.ExecuteTemplate(w, "index", d)
 	if err != nil {

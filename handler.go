@@ -211,11 +211,11 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 		acceptHeader := r.Header.Get("Accept")
 		_, raw := r.URL.Query()["raw"]
 		if !raw && !strings.Contains(acceptHeader, "application/json") && strings.Contains(acceptHeader, "text/html") {
-			endpoint := ""
+			var config GraphiQLConfig
 			if h.graphiqlConfig != nil {
-				endpoint = h.graphiqlConfig.Endpoint
+				config = *h.graphiqlConfig
 			}
-			renderGraphiQL(w, params, h.encodable(result), endpoint)
+			renderGraphiQL(w, params, h.encodable(result), config)
 			return
 		}
 	}
@@ -363,6 +363,11 @@ type PlaygroundConfig struct {
 type GraphiQLConfig struct {
 	// Endpoint is the URL GraphiQL posts operations to. Empty uses the page URL.
 	Endpoint string
+
+	// Current serves GraphiQL 6, which has an editor for request headers,
+	// instead of GraphiQL 0.11. A later release of this module may serve a
+	// newer version. The page loads its scripts from esm.sh.
+	Current bool
 }
 
 type Config struct {
