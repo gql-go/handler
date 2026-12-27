@@ -222,6 +222,8 @@ func TestRenderGraphiQLVersion(t *testing.T) {
 				`: "" || undefined;`,
 				`response: "",`,
 				`return window.location.origin + window.location.pathname +`,
+				`pageURL(shareable ? tab : {})`,
+				`&deps=monaco-editor@0.57.0,graphql@17.1.0,prettier@3.10.3&target=es2022"`,
 			},
 			excludes: []string{legacyPage},
 		},
