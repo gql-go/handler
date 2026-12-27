@@ -366,7 +366,9 @@ type GraphiQLConfig struct {
 
 	// Current serves GraphiQL 6, which has an editor for request headers,
 	// instead of GraphiQL 0.11. A later release of this module may serve a
-	// newer version. The page loads its scripts from esm.sh.
+	// newer version. The page loads its scripts from esm.sh and trusts it:
+	// their versions are pinned, but the integrity hashes cover only the
+	// modules that the page itself names.
 	Current bool
 }
 

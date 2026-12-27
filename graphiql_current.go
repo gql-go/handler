@@ -50,7 +50,7 @@ add "&raw" to the end of the URL within a browser.
         "graphql": "https://esm.sh/graphql@17.1.0?target=es2022",
         "editor-worker": "https://esm.sh/monaco-editor@0.57.0/editor/editor.worker.js?worker&target=es2022",
         "json-worker": "https://esm.sh/monaco-editor@0.57.0/languages/features/json/json.worker.js?worker&target=es2022",
-        "graphql-worker": "https://esm.sh/monaco-graphql@2.0.1/esm/graphql.worker.js?worker&standalone&deps=monaco-editor@0.57.0,graphql@17.1.0&target=es2022",
+        "graphql-worker": "https://esm.sh/monaco-graphql@2.0.1/esm/graphql.worker.js?worker&standalone&deps=monaco-editor@0.57.0,graphql@17.1.0,prettier@3.10.3&target=es2022",
         "@emotion/is-prop-valid": "data:text/javascript,"
       },
       "integrity": {
@@ -64,7 +64,7 @@ add "&raw" to the end of the URL within a browser.
         "https://esm.sh/graphql@17.1.0?target=es2022": "sha384-hdUYl3n29QjYvHsW+Ytx5SmSpSVSoLFp2IN/zVmKJCSWHtHWJuoxez3Az1mFbBTC",
         "https://esm.sh/monaco-editor@0.57.0/editor/editor.worker.js?worker&target=es2022": "sha384-PSmdylAjyrXqJY2q5Mdh9QcEm94VzIW7XgaAsqNxp+mEN6Nm0dMi4R9MuBC8x2sJ",
         "https://esm.sh/monaco-editor@0.57.0/languages/features/json/json.worker.js?worker&target=es2022": "sha384-3pTesWet6orIznqNDFS+KlrWMj4IlSl7LXvfqyPsI9b7tNw22bZ1NvdgRzKH3eDn",
-        "https://esm.sh/monaco-graphql@2.0.1/esm/graphql.worker.js?worker&standalone&deps=monaco-editor@0.57.0,graphql@17.1.0&target=es2022": "sha384-S4LTN42HRY2dcdzxxBZPu5og5SCPh5coQTN/0YyPXpLCEiuvNSID4RNmRcLW+ZZQ"
+        "https://esm.sh/monaco-graphql@2.0.1/esm/graphql.worker.js?worker&standalone&deps=monaco-editor@0.57.0,graphql@17.1.0,prettier@3.10.3&target=es2022": "sha384-FOe3i+QJheo8z25XMsvcZWYYdBLGN/cexQGbbemsUXADD0JuD7kc9vZWnS7+e8ou"
       }
     }
   </script>
@@ -117,9 +117,12 @@ add "&raw" to the end of the URL within a browser.
     });
 
     // Update the URL bar so that the operation can be easily shared. Headers
-    // stay out of it, since they may hold credentials.
+    // stay out of it, since they may hold credentials, and so do mutations,
+    // which the handler rejects in a GET request.
     function onTabChange({ tabs, activeTabIndex }) {
-      history.replaceState(null, '', pageURL(tabs[activeTabIndex]));
+      const tab = tabs[activeTabIndex];
+      const shareable = !/\bmutation\b/.test(tab.query || '');
+      history.replaceState(null, '', pageURL(shareable ? tab : {}));
     }
 
     // Shows the result of the operation the page was requested with, and
