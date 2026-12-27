@@ -19,7 +19,7 @@ type graphiqlData struct {
 }
 
 // renderGraphiQL renders the GraphiQL GUI
-func renderGraphiQL(w http.ResponseWriter, params graphql.Params, result *graphql.Result, endpoint string) {
+func renderGraphiQL(w http.ResponseWriter, params graphql.Params, result interface{}, endpoint string) {
 	t := template.New("GraphiQL")
 	t, err := t.Parse(graphiqlTemplate)
 	if err != nil {
