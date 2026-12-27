@@ -193,8 +193,9 @@ func TestRenderGraphiQLVersion(t *testing.T) {
 		currentPage = `"graphiql": "https://esm.sh/graphiql@6.`
 	)
 	query := url.Values{
-		"query":     {`query Q($id: String!) { human(id: $id) { name } } # </script>`},
-		"variables": {`{"id":"1000"}`},
+		"query":         {`query Q($id: String!) { human(id: $id) { name } } query R { hero { name } } # </script>`},
+		"operationName": {"Q"},
+		"variables":     {`{"id":"1000"}`},
 	}.Encode()
 
 	cases := map[string]struct {
@@ -218,8 +219,9 @@ func TestRenderGraphiQLVersion(t *testing.T) {
 				currentPage,
 				`url: "" || pageURL({})`,
 				`initialQuery: "" || undefined`,
-				`initialVariables: "" || undefined`,
-				`{ response: "" }`,
+				`: "" || undefined;`,
+				`response: "",`,
+				`return window.location.origin + window.location.pathname +`,
 			},
 			excludes: []string{legacyPage},
 		},
@@ -231,8 +233,9 @@ func TestRenderGraphiQLVersion(t *testing.T) {
 			config: &handler.GraphiQLConfig{Current: true},
 			query:  query,
 			contains: []string{
-				`initialQuery: "query Q($id: String!) { human(id: $id) { name } } # \u003c/script\u003e" || undefined`,
-				`initialVariables: "{\n  \"id\": \"1000\"\n}" || undefined`,
+				`initialQuery: "query Q($id: String!) { human(id: $id) { name } } query R { hero { name } } # \u003c/script\u003e" || undefined`,
+				`: "{\n  \"id\": \"1000\"\n}" || undefined;`,
+				`operationName: "Q",`,
 				`Luke Skywalker`,
 			},
 		},
