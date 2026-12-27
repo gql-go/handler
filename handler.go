@@ -45,6 +45,8 @@ type Handler struct {
 
 	restoreRequestBody bool
 	planCache          *graphql.PlanCache
+	responseCache      *graphql.ResponseCache
+	omitEmptyLocations bool
 }
 
 type RequestOptions struct {
@@ -185,6 +187,7 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 		OperationName:  opts.OperationName,
 		Context:        ctx,
 		PlanCache:      h.planCache,
+		ResponseCache:  h.responseCache,
 	}
 	if !acceptsMutations(r) && selectsMutation(opts) {
 		h.rejectMutation(ctx, w, r, &params)
@@ -212,7 +215,7 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 			if h.graphiqlConfig != nil {
 				endpoint = h.graphiqlConfig.Endpoint
 			}
-			renderGraphiQL(w, params, result, endpoint)
+			renderGraphiQL(w, params, h.encodable(result), endpoint)
 			return
 		}
 	}
@@ -240,12 +243,12 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 	var buff []byte
 	if h.pretty {
 		w.WriteHeader(http.StatusOK)
-		buff, _ = json.MarshalIndent(result, "", "\t")
+		buff, _ = json.MarshalIndent(h.encodable(result), "", "\t")
 
 		w.Write(buff)
 	} else {
 		w.WriteHeader(http.StatusOK)
-		buff, _ = json.Marshal(result)
+		buff, _ = json.Marshal(h.encodable(result))
 
 		w.Write(buff)
 	}
@@ -253,6 +256,14 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 	if h.resultCallbackFn != nil {
 		h.resultCallbackFn(ctx, &params, result, buff)
 	}
+}
+
+// encodable returns the value to encode as JSON for result.
+func (h *Handler) encodable(result *graphql.Result) interface{} {
+	if h.omitEmptyLocations {
+		return graphql.ResultJSON(result)
+	}
+	return result
 }
 
 // acceptsMutations reports whether r may run a mutation: a POST whose
@@ -323,9 +334,9 @@ func (h *Handler) rejectMutation(ctx context.Context, w http.ResponseWriter, r *
 	result := &graphql.Result{Errors: []gqlerrors.FormattedError{formatted}}
 	var buff []byte
 	if h.pretty {
-		buff, _ = json.MarshalIndent(result, "", "\t")
+		buff, _ = json.MarshalIndent(h.encodable(result), "", "\t")
 	} else {
-		buff, _ = json.Marshal(result)
+		buff, _ = json.Marshal(h.encodable(result))
 	}
 	w.Header().Add("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
@@ -377,6 +388,19 @@ type Config struct {
 	// every request. The cache may be shared with other handlers and with
 	// code that calls graphql.Do.
 	PlanCache *graphql.PlanCache
+
+	// ResponseCache is the graphql.Params.ResponseCache of each request, so
+	// that a repeated query is served without running its resolvers. Nil, the
+	// default, executes every request. While RootObjectFn returns a non-empty
+	// root, nothing is cached unless ResponseCacheConfig.AllowRoot is set. For
+	// a result served from the cache, ResultCallbackFn gets its Data as a
+	// json.RawMessage unless ResponseCacheConfig.DecodeHits is set.
+	ResponseCache *graphql.ResponseCache
+
+	// OmitEmptyLocations leaves the "locations" key out of the errors that
+	// have no location, as in the GraphQL specification, in every response
+	// and in the GraphiQL page. The default writes an empty list or null.
+	OmitEmptyLocations bool
 }
 
 func NewConfig() *Config {
@@ -412,5 +436,7 @@ func New(p *Config) *Handler {
 
 		restoreRequestBody: p.RestoreRequestBody,
 		planCache:          p.PlanCache,
+		responseCache:      p.ResponseCache,
+		omitEmptyLocations: p.OmitEmptyLocations,
 	}
 }
