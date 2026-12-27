@@ -676,14 +676,15 @@ func TestHandler_OmitEmptyLocations(t *testing.T) {
 		name, query, accept string
 		formatErrorFn       func(error) gqlerrors.FormattedError
 		wantStatus          int
+		wantMessage         string
 		wantDefault         string
 		wantOmitted         bool
 	}{
-		{name: "no query", wantStatus: http.StatusOK, wantDefault: `"locations":[]`, wantOmitted: true},
-		{name: "rejected mutation", query: "mutation{x}", wantStatus: http.StatusMethodNotAllowed, wantDefault: `"locations":[]`, wantOmitted: true},
-		{name: "formatted error", query: "{fail}", formatErrorFn: message, wantStatus: http.StatusOK, wantDefault: `"locations":null`, wantOmitted: true},
-		{name: "GraphiQL page", query: "{fail}", accept: "text/html", formatErrorFn: message, wantStatus: http.StatusOK, wantDefault: `locations`, wantOmitted: true},
-		{name: "error with a location", query: "{fail}", wantStatus: http.StatusOK, wantDefault: `"locations":[{"line":1,"column":2}]`},
+		{name: "no query", wantStatus: http.StatusOK, wantMessage: "Must provide an operation.", wantDefault: `"locations":[]`, wantOmitted: true},
+		{name: "rejected mutation", query: "mutation{x}", wantStatus: http.StatusMethodNotAllowed, wantMessage: "Mutations must be sent with POST.", wantDefault: `"locations":[]`, wantOmitted: true},
+		{name: "formatted error", query: "{fail}", formatErrorFn: message, wantStatus: http.StatusOK, wantMessage: "failed", wantDefault: `"locations":null`, wantOmitted: true},
+		{name: "GraphiQL page", query: "{fail}", accept: "text/html", formatErrorFn: message, wantStatus: http.StatusOK, wantMessage: "failed", wantDefault: `locations`, wantOmitted: true},
+		{name: "error with a location", query: "{fail}", wantStatus: http.StatusOK, wantMessage: "failed", wantDefault: `"locations":[{"line":1,"column":2}]`},
 	} {
 		for _, pretty := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/pretty=%t", tc.name, pretty), func(t *testing.T) {
@@ -709,6 +710,9 @@ func TestHandler_OmitEmptyLocations(t *testing.T) {
 					t.Errorf("default: %s, want it to contain %s", body, tc.wantDefault)
 				}
 				body := serve(true)
+				if !strings.Contains(body, tc.wantMessage) {
+					t.Errorf("OmitEmptyLocations: %s, want the error %q", body, tc.wantMessage)
+				}
 				if tc.wantOmitted && strings.Contains(body, "locations") {
 					t.Errorf("OmitEmptyLocations: %s, want no locations", body)
 				}

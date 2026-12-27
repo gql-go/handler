@@ -389,12 +389,14 @@ type Config struct {
 	// code that calls graphql.Do.
 	PlanCache *graphql.PlanCache
 
-	// ResponseCache is the graphql.Params.ResponseCache of each request, so
-	// that a repeated query is served without running its resolvers. Nil, the
-	// default, executes every request. While RootObjectFn returns a non-empty
-	// root, nothing is cached unless ResponseCacheConfig.AllowRoot is set. For
-	// a result served from the cache, ResultCallbackFn gets its Data as a
-	// json.RawMessage unless ResponseCacheConfig.DecodeHits is set.
+	// ResponseCache is the graphql.Params.ResponseCache of each request. Nil,
+	// the default, executes every request. A result served from the cache runs
+	// no resolver, nor the authorization inside it, so the cache's scopes must
+	// tell apart the callers that may see different data. While RootObjectFn
+	// returns a non-empty root, nothing is cached unless
+	// ResponseCacheConfig.AllowRoot is set. ResultCallbackFn gets the Data of a
+	// cached result as a json.RawMessage unless ResponseCacheConfig.DecodeHits
+	// is set.
 	ResponseCache *graphql.ResponseCache
 
 	// OmitEmptyLocations leaves the "locations" key out of the errors that
