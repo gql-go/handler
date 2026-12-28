@@ -1,12 +1,4 @@
-package handler
 
-// graphiqlCurrentTemplate is the page of GraphiQLConfig.Current. Its versions
-// are those of the CDN example of the GraphiQL repository, which lists the ones
-// that work together: update them as a set, with the hashes. In the URLs, "deps"
-// pins what that example leaves to version ranges, and "target" makes the
-// response, and so its hash, the same for every browser.
-const graphiqlCurrentTemplate = `
-{{ define "index" }}
 <!--
 The request to this GraphQL server provided the header "Accept: text/html"
 and as a result has been presented GraphiQL - an in-browser IDE for
@@ -109,8 +101,9 @@ add "&raw" to the end of the URL within a browser.
         (query ? '?' + query : '');
     }
 
+    var fetchURL = {{ .Endpoint }};
     const transport = createTransport({
-      url: {{ .Endpoint }} || pageURL({}),
+      url: fetchURL || pageURL({}),
       // Skips the OPTIONS request that looks for the methods of the endpoint.
       supportedMethods: ['POST'],
       fetch: (url, init) => fetch(url, { ...init, credentials: 'include' }),
@@ -155,7 +148,7 @@ add "&raw" to the end of the URL within a browser.
     const search = new URLSearchParams(window.location.search);
     const variables = search.get('query')
       ? search.get('variables') || ''
-      : {{ .VariablesString }} || undefined;
+      : {{ .Variables }} || undefined;
 
     createRoot(document.getElementById('graphiql')).render(
       React.createElement(
@@ -163,18 +156,16 @@ add "&raw" to the end of the URL within a browser.
         {
           transport,
           onTabChange,
-          initialQuery: {{ .QueryString }} || undefined,
+          initialQuery: {{ .Query }} || undefined,
           initialVariables: variables,
           defaultEditorToolsVisibility: true,
         },
         React.createElement(InitialOperation, {
           operationName: {{ .OperationName }},
-          response: {{ .ResultString }},
+          response: {{ .Result }},
         }),
       ),
     );
   </script>
 </body>
 </html>
-{{ end }}
-`
