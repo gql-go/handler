@@ -121,7 +121,7 @@ add "&raw" to the end of the URL within a browser.
     // which the handler rejects in a GET request.
     function onTabChange({ tabs, activeTabIndex }) {
       const tab = tabs[activeTabIndex];
-      const shareable = !/\bmutation\b/.test(tab.query || '');
+      const shareable = tab.query?.trim() && !/\bmutation\b/.test(tab.query);
       history.replaceState(null, '',
         pageURL(shareable ? tab : {}) + window.location.hash);
     }
