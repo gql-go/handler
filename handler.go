@@ -366,9 +366,10 @@ type GraphiQLConfig struct {
 	// Endpoint is the URL GraphiQL posts operations to. Empty uses the page URL.
 	Endpoint string
 
-	// Version is the version of GraphiQL to serve: "6.1.1" or "0.11.11", the
-	// only one before v0.6.0 of this module. Empty, the default, is the newest
-	// of them, so it may change in a later release. New panics on any other.
+	// Version is the version of GraphiQL to serve: "6.1.1", or "0.11.11", a
+	// legacy page for applications that cannot move from the only one before
+	// v0.6.0 of this module. Empty, the default, is the newest of them, so it
+	// may change in a later release. New panics on any other.
 	//
 	// The pages load their scripts from a CDN, esm.sh for 6.1.1 and
 	// cdn.jsdelivr.net for 0.11.11, and trust it. For 6.1.1, the integrity
@@ -377,8 +378,8 @@ type GraphiQLConfig struct {
 
 	// Template replaces the page, whatever Version says, so that an application
 	// can serve a page of its own. It is executed with a GraphiQLPage for each
-	// request, and an error in it is answered with a 500. Nil, the default,
-	// serves the page of Version.
+	// request, and an error in it is answered with a 500 that does not show
+	// it. Nil, the default, serves the page of Version.
 	Template *template.Template
 }
 

@@ -296,7 +296,6 @@ func TestRenderGraphiQLTemplate(t *testing.T) {
 		wantStatus      int
 		wantContentType string
 		wantBody        string
-		wantInBody      string
 	}{
 		"without an operation": {
 			config:          handler.GraphiQLConfig{Template: page},
@@ -320,7 +319,7 @@ func TestRenderGraphiQLTemplate(t *testing.T) {
 			config:          handler.GraphiQLConfig{Template: failing},
 			wantStatus:      http.StatusInternalServerError,
 			wantContentType: "text/plain; charset=utf-8",
-			wantInBody:      "Missing",
+			wantBody:        "Internal Server Error\n",
 		},
 	}
 	for name, tc := range cases {
@@ -341,12 +340,7 @@ func TestRenderGraphiQLTemplate(t *testing.T) {
 			if got := rr.Header().Get("Content-Type"); got != tc.wantContentType {
 				t.Errorf("content type = %q, want %q", got, tc.wantContentType)
 			}
-			got := rr.Body.String()
-			if tc.wantInBody != "" {
-				if strings.Contains(got, "partial page") || !strings.Contains(got, tc.wantInBody) {
-					t.Errorf("body = %s, want only an error about %s", got, tc.wantInBody)
-				}
-			} else if got != tc.wantBody {
+			if got := rr.Body.String(); got != tc.wantBody {
 				t.Errorf("body = %s, want %s", got, tc.wantBody)
 			}
 		})

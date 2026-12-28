@@ -75,7 +75,8 @@ func renderGraphiQL(w http.ResponseWriter, r *http.Request, t *template.Template
 		Request:       r,
 	})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		// Without the error, which may carry details of an application's template.
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
 	}
 	if w.Header().Get("Content-Type") == "" {
