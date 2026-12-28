@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"io"
 	"mime"
 	"net/http"
@@ -37,6 +38,7 @@ type Handler struct {
 	pretty           bool
 	graphiql         bool
 	graphiqlConfig   *GraphiQLConfig
+	graphiqlTemplate *template.Template
 	playground       bool
 	playgroundConfig *PlaygroundConfig
 	rootObjectFn     RootObjectFn
@@ -215,7 +217,11 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 			if h.graphiqlConfig != nil {
 				endpoint = h.graphiqlConfig.Endpoint
 			}
-			renderGraphiQL(w, params, h.encodable(result), endpoint)
+			page := r
+			if ctx != nil {
+				page = r.WithContext(ctx)
+			}
+			renderGraphiQL(w, page, h.graphiqlTemplate, params, h.encodable(result), endpoint)
 			return
 		}
 	}
@@ -363,6 +369,43 @@ type PlaygroundConfig struct {
 type GraphiQLConfig struct {
 	// Endpoint is the URL GraphiQL posts operations to. Empty uses the page URL.
 	Endpoint string
+
+	// Version is the version of GraphiQL to serve: "6.1.1", or "0.11.11", a
+	// legacy page for applications that cannot move from the only one before
+	// v0.6.0 of this module. Empty, the default, is the newest of them, so it
+	// may change in a later release. New panics on any other.
+	//
+	// The pages load their scripts from a CDN, esm.sh for 6.1.1 and
+	// cdn.jsdelivr.net for 0.11.11, and trust it. For 6.1.1, the integrity
+	// hashes cover only the modules that the page itself names.
+	Version string
+
+	// Template replaces the page, whatever Version says, so that an application
+	// can serve a page of its own. It is executed with a GraphiQLPage for each
+	// request, and an error in it is answered with a 500 that does not show
+	// it. Nil, the default, serves the page of Version.
+	Template *template.Template
+}
+
+// GraphiQLPage is the data that GraphiQLConfig.Template is executed with.
+type GraphiQLPage struct {
+	// Endpoint is GraphiQLConfig.Endpoint. Empty means the page URL.
+	Endpoint string
+
+	// Query, Variables and OperationName are the operation in the request.
+	// Variables is a JSON object, or empty when the request has no parameters.
+	Query         string
+	Variables     string
+	OperationName string
+
+	// Result is the response to the operation as JSON, or empty when the
+	// request has no query.
+	Result string
+
+	// Request is the request for the page, with the context given to
+	// ContextHandler, for example to read the nonce of a content security
+	// policy that a middleware put there.
+	Request *http.Request
 }
 
 type Config struct {
@@ -425,11 +468,17 @@ func New(p *Config) *Handler {
 		panic("undefined GraphQL schema")
 	}
 
+	var page *template.Template
+	if p.GraphiQL {
+		page = graphiqlTemplate(p.GraphiQLConfig)
+	}
+
 	return &Handler{
 		Schema:           p.Schema,
 		pretty:           p.Pretty,
 		graphiql:         p.GraphiQL,
 		graphiqlConfig:   p.GraphiQLConfig,
+		graphiqlTemplate: page,
 		playground:       p.Playground,
 		playgroundConfig: p.PlaygroundConfig,
 		rootObjectFn:     p.RootObjectFn,

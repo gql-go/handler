@@ -1,9 +1,12 @@
 package handler_test
 
 import (
+	"context"
 	"errors"
+	"html/template"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -183,5 +186,211 @@ func TestRenderGraphiQLExecutesOnce(t *testing.T) {
 	}
 	if !strings.Contains(body, "masked") {
 		t.Error("the page does not show the error formatted by FormatErrorFn")
+	}
+}
+
+func TestRenderGraphiQLVersion(t *testing.T) {
+	const (
+		oldPage     = "graphiql@0.11.11/graphiql.min.js"
+		defaultPage = `"graphiql": "https://esm.sh/graphiql@6.1.1?`
+	)
+	query := url.Values{
+		"query":         {`query Q($id: String!) { human(id: $id) { name } } query R { hero { name } } # </script>`},
+		"operationName": {"Q"},
+		"variables":     {`{"id":"1000"}`},
+	}.Encode()
+
+	cases := map[string]struct {
+		config   *handler.GraphiQLConfig
+		query    string
+		contains []string
+		excludes []string
+	}{
+		"without a config": {
+			contains: []string{defaultPage},
+			excludes: []string{oldPage},
+		},
+		"with a config that names no version": {
+			config: &handler.GraphiQLConfig{},
+			contains: []string{
+				defaultPage,
+				`var fetchURL = "";`,
+				`initialQuery: "" || undefined`,
+				`: "" || undefined;`,
+				`response: "",`,
+				`return window.location.origin + window.location.pathname +`,
+				`const shareable = runsWithGET(tab);`,
+				`pageURL(shareable ? tab : {}) + window.location.hash`,
+				`&deps=monaco-editor@0.57.0,graphql@17.1.0,prettier@3.10.3&target=es2022"`,
+			},
+			excludes: []string{oldPage},
+		},
+		"version 6.1.1": {
+			config:   &handler.GraphiQLConfig{Version: "6.1.1"},
+			contains: []string{defaultPage},
+			excludes: []string{oldPage},
+		},
+		"version 0.11.11": {
+			config:   &handler.GraphiQLConfig{Version: "0.11.11", Endpoint: "/api"},
+			contains: []string{oldPage, `var fetchURL = "/api";`},
+			excludes: []string{defaultPage},
+		},
+		"default version with an endpoint": {
+			config:   &handler.GraphiQLConfig{Endpoint: `/api"</script>`},
+			contains: []string{defaultPage, `var fetchURL = "/api\"\u003c/script\u003e";`},
+		},
+		"default version with an operation": {
+			config: &handler.GraphiQLConfig{},
+			query:  query,
+			contains: []string{
+				`initialQuery: "query Q($id: String!) { human(id: $id) { name } } query R { hero { name } } # \u003c/script\u003e" || undefined`,
+				`: "{\n  \"id\": \"1000\"\n}" || undefined;`,
+				`operationName: "Q",`,
+				`Luke Skywalker`,
+			},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/graphql?"+tc.query, nil)
+			req.Header.Set("Accept", "text/html")
+			rr := httptest.NewRecorder()
+			handler.New(&handler.Config{
+				Schema:         &testutil.StarWarsSchema,
+				GraphiQL:       true,
+				GraphiQLConfig: tc.config,
+			}).ServeHTTP(rr, req)
+
+			if got := rr.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
+				t.Errorf("content type = %q, want the GraphiQL page", got)
+			}
+			body := rr.Body.String()
+			for _, want := range tc.contains {
+				if !strings.Contains(body, want) {
+					t.Errorf("the page does not contain %s", want)
+				}
+			}
+			for _, not := range tc.excludes {
+				if strings.Contains(body, not) {
+					t.Errorf("the page contains %s", not)
+				}
+			}
+		})
+	}
+}
+
+type nonceKey struct{}
+
+func TestRenderGraphiQLTemplate(t *testing.T) {
+	page := template.Must(template.New("page").Funcs(template.FuncMap{
+		"nonce": func(r *http.Request) string {
+			nonce, _ := r.Context().Value(nonceKey{}).(string)
+			return nonce
+		},
+	}).Parse(`<script nonce="{{ nonce .Request }}">start({{ .Endpoint }}, {{ .Query }}, {{ .Variables }}, {{ .OperationName }}, {{ .Result }})</script>`))
+	failing := template.Must(template.New("page").Parse(`partial page {{ .Missing }}`))
+
+	cases := map[string]struct {
+		config          handler.GraphiQLConfig
+		query           url.Values
+		wantStatus      int
+		wantContentType string
+		wantBody        string
+	}{
+		"without an operation": {
+			config:          handler.GraphiQLConfig{Template: page},
+			wantStatus:      http.StatusOK,
+			wantContentType: "text/html; charset=utf-8",
+			wantBody:        `<script nonce="n1">start("", "", "", "", "")</script>`,
+		},
+		"with an operation and an endpoint, over Version": {
+			config: handler.GraphiQLConfig{Template: page, Version: "0.11.11", Endpoint: "/api</script>"},
+			query: url.Values{
+				"query":         {"query Q($id: String!) { human(id: $id) { name } }"},
+				"variables":     {`{"id":"1000"}`},
+				"operationName": {"Q"},
+			},
+			wantStatus:      http.StatusOK,
+			wantContentType: "text/html; charset=utf-8",
+			wantBody: `<script nonce="n1">start("/api\u003c/script\u003e", "query Q($id: String!) { human(id: $id) { name } }", ` +
+				`"{\n  \"id\": \"1000\"\n}", "Q", "{\n  \"data\": {\n    \"human\": {\n      \"name\": \"Luke Skywalker\"\n    }\n  }\n}")</script>`,
+		},
+		"a template that fails": {
+			config:          handler.GraphiQLConfig{Template: failing},
+			wantStatus:      http.StatusInternalServerError,
+			wantContentType: "text/plain; charset=utf-8",
+			wantBody:        "Internal Server Error\n",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/graphql?"+tc.query.Encode(), nil)
+			req = req.WithContext(context.WithValue(req.Context(), nonceKey{}, "n1"))
+			req.Header.Set("Accept", "text/html")
+			rr := httptest.NewRecorder()
+			handler.New(&handler.Config{
+				Schema:         &testutil.StarWarsSchema,
+				GraphiQL:       true,
+				GraphiQLConfig: &tc.config,
+			}).ServeHTTP(rr, req)
+
+			if rr.Code != tc.wantStatus {
+				t.Errorf("status = %d, want %d", rr.Code, tc.wantStatus)
+			}
+			if got := rr.Header().Get("Content-Type"); got != tc.wantContentType {
+				t.Errorf("content type = %q, want %q", got, tc.wantContentType)
+			}
+			if got := rr.Body.String(); got != tc.wantBody {
+				t.Errorf("body = %s, want %s", got, tc.wantBody)
+			}
+		})
+	}
+}
+
+func TestGraphiQLUnknownVersion(t *testing.T) {
+	for _, version := range []string{"6", "../graphiql/6.1.1"} {
+		config := &handler.Config{
+			Schema:         &testutil.StarWarsSchema,
+			GraphiQLConfig: &handler.GraphiQLConfig{Version: version},
+		}
+		handler.New(config) // Without GraphiQL, the version is not used.
+
+		config.GraphiQL = true
+		func() {
+			defer func() {
+				if got, want := recover(), "unknown GraphiQL version: "+version; got != want {
+					t.Errorf("panic = %v, want %q", got, want)
+				}
+			}()
+			handler.New(config)
+		}()
+	}
+}
+
+func TestGraphiQLTemplateContext(t *testing.T) {
+	page := template.Must(template.New("page").Funcs(template.FuncMap{
+		"nonce": func(r *http.Request) string {
+			nonce, _ := r.Context().Value(nonceKey{}).(string)
+			return nonce
+		},
+	}).Parse(`nonce: {{ nonce .Request }}`))
+	h := handler.New(&handler.Config{
+		Schema:         &testutil.StarWarsSchema,
+		GraphiQL:       true,
+		GraphiQLConfig: &handler.GraphiQLConfig{Template: page},
+	})
+	request := httptest.NewRequest(http.MethodGet, "/graphql", nil)
+	request.Header.Set("Accept", "text/html")
+	request = request.WithContext(context.WithValue(request.Context(), nonceKey{}, "request"))
+
+	for want, ctx := range map[string]context.Context{
+		"nonce: argument": context.WithValue(context.Background(), nonceKey{}, "argument"),
+		"nonce: request":  nil,
+	} {
+		rr := httptest.NewRecorder()
+		h.ContextHandler(ctx, rr, request)
+		if got := rr.Body.String(); got != want {
+			t.Errorf("body = %q, want %q", got, want)
+		}
 	}
 }
