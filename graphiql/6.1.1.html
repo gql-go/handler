@@ -110,18 +110,18 @@ add "&raw" to the end of the URL within a browser.
       fetch: (url, init) => fetch(url, { ...init, credentials: 'include' }),
     });
 
-    // Whether the handler would reject the operation of a tab in a GET request.
-    // A document that does not parse may be a mutation still being written.
-    function selectsMutation({ query, operationName }) {
+    // Whether a GET request can run the operation of a tab: the handler rejects
+    // mutations, and a document that does not parse may be one being written.
+    function runsWithGET({ query, operationName }) {
       try {
         const operations = parse(query).definitions.filter(
           ({ kind }) => kind === 'OperationDefinition');
         const selected = operationName
           ? operations.find(({ name }) => name?.value === operationName)
           : operations.length === 1 && operations[0];
-        return selected?.operation === 'mutation';
+        return Boolean(selected) && selected.operation !== 'mutation';
       } catch {
-        return true;
+        return false;
       }
     }
 
@@ -130,7 +130,7 @@ add "&raw" to the end of the URL within a browser.
     // which the handler rejects in a GET request.
     function onTabChange({ tabs, activeTabIndex }) {
       const tab = tabs[activeTabIndex];
-      const shareable = tab.query?.trim() && !selectsMutation(tab);
+      const shareable = runsWithGET(tab);
       history.replaceState(null, '',
         pageURL(shareable ? tab : {}) + window.location.hash);
     }
