@@ -366,3 +366,31 @@ func TestGraphiQLUnknownVersion(t *testing.T) {
 		}()
 	}
 }
+
+func TestGraphiQLTemplateContext(t *testing.T) {
+	page := template.Must(template.New("page").Funcs(template.FuncMap{
+		"nonce": func(r *http.Request) string {
+			nonce, _ := r.Context().Value(nonceKey{}).(string)
+			return nonce
+		},
+	}).Parse(`nonce: {{ nonce .Request }}`))
+	h := handler.New(&handler.Config{
+		Schema:         &testutil.StarWarsSchema,
+		GraphiQL:       true,
+		GraphiQLConfig: &handler.GraphiQLConfig{Template: page},
+	})
+	request := httptest.NewRequest(http.MethodGet, "/graphql", nil)
+	request.Header.Set("Accept", "text/html")
+	request = request.WithContext(context.WithValue(request.Context(), nonceKey{}, "request"))
+
+	for want, ctx := range map[string]context.Context{
+		"nonce: argument": context.WithValue(context.Background(), nonceKey{}, "argument"),
+		"nonce: request":  nil,
+	} {
+		rr := httptest.NewRecorder()
+		h.ContextHandler(ctx, rr, request)
+		if got := rr.Body.String(); got != want {
+			t.Errorf("body = %q, want %q", got, want)
+		}
+	}
+}

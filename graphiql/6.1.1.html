@@ -111,6 +111,7 @@ add "&raw" to the end of the URL within a browser.
     });
 
     // Whether the handler would reject the operation of a tab in a GET request.
+    // A document that does not parse may be a mutation still being written.
     function selectsMutation({ query, operationName }) {
       try {
         const operations = parse(query).definitions.filter(
@@ -120,7 +121,7 @@ add "&raw" to the end of the URL within a browser.
           : operations.length === 1 && operations[0];
         return selected?.operation === 'mutation';
       } catch {
-        return false;
+        return true;
       }
     }
 

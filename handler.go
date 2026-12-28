@@ -217,7 +217,11 @@ func (h *Handler) ContextHandler(ctx context.Context, w http.ResponseWriter, r *
 			if h.graphiqlConfig != nil {
 				endpoint = h.graphiqlConfig.Endpoint
 			}
-			renderGraphiQL(w, r, h.graphiqlTemplate, params, h.encodable(result), endpoint)
+			page := r
+			if ctx != nil {
+				page = r.WithContext(ctx)
+			}
+			renderGraphiQL(w, page, h.graphiqlTemplate, params, h.encodable(result), endpoint)
 			return
 		}
 	}
@@ -398,8 +402,9 @@ type GraphiQLPage struct {
 	// request has no query.
 	Result string
 
-	// Request is the request for the page, for example to read the nonce of a
-	// content security policy that a middleware put in its context.
+	// Request is the request for the page, with the context given to
+	// ContextHandler, for example to read the nonce of a content security
+	// policy that a middleware put there.
 	Request *http.Request
 }
 
