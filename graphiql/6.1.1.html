@@ -114,12 +114,10 @@ add "&raw" to the end of the URL within a browser.
     // mutations, and a document that does not parse may be one being written.
     function runsWithGET({ query, operationName }) {
       try {
-        const operations = parse(query).definitions.filter(
-          ({ kind }) => kind === 'OperationDefinition');
-        const selected = operationName
-          ? operations.find(({ name }) => name?.value === operationName)
-          : operations.length === 1 && operations[0];
-        return Boolean(selected) && selected.operation !== 'mutation';
+        const selected = parse(query).definitions.filter(
+          ({ kind, name }) => kind === 'OperationDefinition' &&
+            (!operationName || name?.value === operationName));
+        return selected.length === 1 && selected[0].operation !== 'mutation';
       } catch {
         return false;
       }
