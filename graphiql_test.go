@@ -219,7 +219,7 @@ func TestRenderGraphiQLVersion(t *testing.T) {
 				`: "" || undefined;`,
 				`response: "",`,
 				`return window.location.origin + window.location.pathname +`,
-				`const shareable = tab.query?.trim() && !/\bmutation\b/.test(tab.query);`,
+				`const shareable = tab.query?.trim() && !selectsMutation(tab);`,
 				`pageURL(shareable ? tab : {}) + window.location.hash`,
 				`&deps=monaco-editor@0.57.0,graphql@17.1.0,prettier@3.10.3&target=es2022"`,
 			},

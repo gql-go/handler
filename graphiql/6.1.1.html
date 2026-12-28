@@ -66,6 +66,7 @@ add "&raw" to the end of the URL within a browser.
   <script type="module">
     import React from 'react';
     import { createRoot } from 'react-dom/client';
+    import { parse } from 'graphql';
     import { GraphiQL } from 'graphiql';
     import { useGraphiQL, useGraphiQLActions } from '@graphiql/react';
     import { createTransport } from '@graphiql/toolkit';
@@ -109,12 +110,26 @@ add "&raw" to the end of the URL within a browser.
       fetch: (url, init) => fetch(url, { ...init, credentials: 'include' }),
     });
 
+    // Whether the handler would reject the operation of a tab in a GET request.
+    function selectsMutation({ query, operationName }) {
+      try {
+        const operations = parse(query).definitions.filter(
+          ({ kind }) => kind === 'OperationDefinition');
+        const selected = operationName
+          ? operations.find(({ name }) => name?.value === operationName)
+          : operations.length === 1 && operations[0];
+        return selected?.operation === 'mutation';
+      } catch {
+        return false;
+      }
+    }
+
     // Update the URL bar so that the operation can be easily shared. Headers
     // stay out of it, since they may hold credentials, and so do mutations,
     // which the handler rejects in a GET request.
     function onTabChange({ tabs, activeTabIndex }) {
       const tab = tabs[activeTabIndex];
-      const shareable = tab.query?.trim() && !/\bmutation\b/.test(tab.query);
+      const shareable = tab.query?.trim() && !selectsMutation(tab);
       history.replaceState(null, '',
         pageURL(shareable ? tab : {}) + window.location.hash);
     }
