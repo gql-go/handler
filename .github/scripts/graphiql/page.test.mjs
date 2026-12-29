@@ -131,6 +131,9 @@ pageTest('runs the operation that the URL names', async page => {
   const query = 'query A { a: header(name: "X") }\nquery B { b: header(name: "X") }';
   await open(page, '/graphql', { query, operationName: 'B' });
   await responseWith(page, '"b"');
+  // The page selects it once GraphiQL has parsed the document.
+  await waitFor('operation B to be selected', () => page.evaluate(
+    () => [...document.querySelectorAll('.graphiql-top-bar *')].some(e => !e.children.length && e.textContent.trim() === 'B')));
   await run(page);
   const ran = await waitFor('an operation to run', async () => {
     const made = await requests();
@@ -212,5 +215,7 @@ pageTest('works under the content security policy of the guide', async page => {
 
 test('loads no module by a range of versions', { timeout: 120_000 }, async () => {
   const html = await (await fetch(url('/graphql'), { headers: { accept: 'text/html' } })).text();
-  assert.deepEqual(await unpinnedModules(cdnURLs(html)), []);
+  const urls = cdnURLs(html);
+  assert.ok(urls.length > 10, `the page names ${urls.length} modules`);
+  assert.deepEqual(await unpinnedModules(urls), []);
 });

@@ -77,7 +77,7 @@ const isPinned = url => {
 };
 
 // cdnURLs returns the URLs of the CDN in a page, wherever they are.
-export const cdnURLs = html => [...new Set(html.match(/https:\/\/esm\.sh\/[^"'\s]+/g))];
+export const cdnURLs = html => [...new Set(html.match(/https:\/\/esm\.sh\/[^"'\s]+/g) ?? [])];
 
 // unpinnedModules follows what the modules at urls load, and returns the URLs with
 // a package whose version is not exact.
