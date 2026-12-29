@@ -45,7 +45,7 @@ export async function launch() {
   // Neither a Chrome that does not end nor a file that it keeps open may hold the
   // tests, whose result is known by then.
   const cleanUp = async () => {
-    await Promise.race([exited, sleep(5_000)]);
+    await Promise.race([exited, sleep(5_000, undefined, { ref: false })]);
     process_.kill();
     process_.unref();
     await rm(profile, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
@@ -127,13 +127,16 @@ async function connect(profile) {
 class Page {
   // problems are the errors that the page logged or threw.
   problems = [];
+  loaded = false;
 
   constructor(send) {
     this.send = send;
   }
 
   onEvent({ method, params }) {
-    if (method === 'Runtime.exceptionThrown') {
+    if (method === 'Page.loadEventFired') {
+      this.loaded = true;
+    } else if (method === 'Runtime.exceptionThrown') {
       const { exception, text } = params.exceptionDetails;
       this.problems.push(exception?.description ?? text);
     } else if (method === 'Runtime.consoleAPICalled' && params.type === 'error') {
@@ -157,12 +160,13 @@ class Page {
   }
 
   async goto(url) {
+    // Not read from the document, which may still be the one before.
+    this.loaded = false;
     const { errorText } = await this.send('Page.navigate', { url });
     if (errorText) {
       throw new Error(`${url}: ${errorText}`);
     }
-    await waitFor(`${url} to load`, () => this.evaluate(
-      want => location.href.startsWith(want) && document.readyState === 'complete', url).catch(() => false));
+    await waitFor(`${url} to load`, () => this.loaded);
   }
 
   async click({ x, y }) {
