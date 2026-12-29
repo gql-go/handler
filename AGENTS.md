@@ -143,6 +143,15 @@ CI also runs:
   symbol is removed or changed incompatibly (rule 1). Run it locally with
   `.github/scripts/apidiff.sh origin/master`.
 - A Conventional Commits check on the pull request title.
+- The tests of the GraphiQL page in Chrome, when a pull request changes it, and
+  weekly. Run them locally, with Node 22 or later and Chrome, with
+  `node --test .github/scripts/graphiql/page.test.mjs`. They are not a required
+  check, since the page loads its scripts from a CDN.
+
+The weekly run also looks for a new version of GraphiQL, the one that the CDN
+example of its repository uses. It pushes a branch with the page of that version,
+as the default one, and opens an issue from which a maintainer opens the pull
+request. `node .github/scripts/graphiql/update.mjs` does the same change locally.
 
 Lint, the API check and the title check run on pull requests only.
 

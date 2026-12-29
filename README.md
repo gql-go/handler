@@ -45,9 +45,9 @@ func main() {
 }
 ```
 
-This serves GraphiQL 6.1.1. `GraphiQLConfig` changes the page: `Version: "0.11.11"`
-serves the legacy one of the releases before `v0.6.0`, and `Template` serves a page
-of your own, such as another version of GraphiQL.
+This serves the newest GraphiQL in [`graphiql`](graphiql). `GraphiQLConfig` changes
+the page: `Version` chooses another one there, such as `"0.11.11"`, the legacy one
+of the releases before `v0.6.0`, and `Template` serves a page of your own.
 
 To serve GraphQL Playground instead of GraphiQL, set `GraphiQL: false` and
 `Playground: true`.

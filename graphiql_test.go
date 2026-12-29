@@ -3,10 +3,13 @@ package handler_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -192,7 +195,7 @@ func TestRenderGraphiQLExecutesOnce(t *testing.T) {
 func TestRenderGraphiQLVersion(t *testing.T) {
 	const (
 		oldPage     = "graphiql@0.11.11/graphiql.min.js"
-		defaultPage = `"graphiql": "https://esm.sh/graphiql@6.1.1?`
+		defaultPage = `"graphiql": "https://esm.sh/graphiql@`
 	)
 	query := url.Values{
 		"query":         {`query Q($id: String!) { human(id: $id) { name } } query R { hero { name } } # </script>`},
@@ -221,13 +224,15 @@ func TestRenderGraphiQLVersion(t *testing.T) {
 				`return window.location.origin + window.location.pathname +`,
 				`const shareable = runsWithGET(tab);`,
 				`pageURL(shareable ? tab : {}) + window.location.hash`,
-				`&deps=monaco-editor@0.57.0,graphql@17.1.0,prettier@3.10.3&target=es2022"`,
 			},
 			excludes: []string{oldPage},
 		},
 		"version 6.1.1": {
-			config:   &handler.GraphiQLConfig{Version: "6.1.1"},
-			contains: []string{defaultPage},
+			config: &handler.GraphiQLConfig{Version: "6.1.1"},
+			contains: []string{
+				defaultPage + "6.1.1?",
+				`&deps=monaco-editor@0.57.0,graphql@17.1.0,prettier@3.10.3&target=es2022"`,
+			},
 			excludes: []string{oldPage},
 		},
 		"version 0.11.11": {
@@ -344,6 +349,49 @@ func TestRenderGraphiQLTemplate(t *testing.T) {
 				t.Errorf("body = %s, want %s", got, tc.wantBody)
 			}
 		})
+	}
+}
+
+// Each file in graphiql is the page of the version in its name, and the default
+// one is that of the newest.
+func TestGraphiQLVersions(t *testing.T) {
+	files, err := os.ReadDir("graphiql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := func(version string) string {
+		req := httptest.NewRequest(http.MethodGet, "/graphql", nil)
+		req.Header.Set("Accept", "text/html")
+		rr := httptest.NewRecorder()
+		handler.New(&handler.Config{
+			Schema:         &testutil.StarWarsSchema,
+			GraphiQL:       true,
+			GraphiQLConfig: &handler.GraphiQLConfig{Version: version},
+		}).ServeHTTP(rr, req)
+		return rr.Body.String()
+	}
+	number := func(version string) (n [3]int) {
+		if _, err := fmt.Sscanf(version, "%d.%d.%d", &n[0], &n[1], &n[2]); err != nil {
+			t.Fatalf("%q is not a version: %v", version, err)
+		}
+		return n
+	}
+	newest := "0.0.0"
+	for _, file := range files {
+		version := strings.TrimSuffix(file.Name(), ".html")
+		script := `"graphiql": "https://esm.sh/graphiql@` + version + "?"
+		if version == "0.11.11" {
+			script = "/graphiql.min.js"
+		}
+		if body := page(version); !strings.Contains(body, script) || !strings.Contains(body, "/graphiql@"+version+"/") {
+			t.Errorf("the page of %s does not load that version", version)
+		}
+		if a, b := number(version), number(newest); slices.Compare(a[:], b[:]) > 0 {
+			newest = version
+		}
+	}
+	if page("") != page(newest) {
+		t.Errorf("the default page is not that of %s", newest)
 	}
 }
 
