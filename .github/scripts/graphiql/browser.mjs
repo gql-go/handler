@@ -42,6 +42,32 @@ export async function launch() {
     '--no-first-run', '--window-size=1400,900', 'about:blank',
   ], { stdio: 'ignore' });
   const exited = new Promise(resolve => process_.once('exit', resolve));
+  // Neither a Chrome that does not end nor a file that it keeps open may hold the
+  // tests, whose result is known by then.
+  const cleanUp = async () => {
+    await Promise.race([exited, sleep(5_000)]);
+    process_.kill();
+    process_.unref();
+    await rm(profile, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+  };
+  try {
+    const browser = await connect(profile);
+    return {
+      ...browser,
+      async close() {
+        await browser.quit().catch(() => {});
+        await cleanUp();
+      },
+    };
+  } catch (error) {
+    process_.kill();
+    await cleanUp();
+    throw error;
+  }
+}
+
+// connect returns the browser that writes its address in profile.
+async function connect(profile) {
   const [port, address] = await waitFor('Chrome to start', async () => {
     const lines = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
     return lines.includes('/') && lines.trim().split('\n');
@@ -65,7 +91,17 @@ export async function launch() {
       pages.get(message.sessionId)?.onEvent(message);
     }
   };
+  socket.onclose = () => {
+    for (const { reject } of pending.values()) {
+      reject(new Error('Chrome closed the connection'));
+    }
+    pending.clear();
+  };
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    if (socket.readyState !== WebSocket.OPEN) {
+      reject(new Error('Chrome closed the connection'));
+      return;
+    }
     pending.set(++last, { resolve, reject });
     socket.send(JSON.stringify({ id: last, method, params, sessionId }));
   });
@@ -84,11 +120,7 @@ export async function launch() {
       }
       return page;
     },
-    async close() {
-      await send('Browser.close').catch(() => {});
-      await exited;
-      await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    },
+    quit: () => send('Browser.close'),
   };
 }
 

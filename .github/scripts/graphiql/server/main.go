@@ -58,7 +58,8 @@ func main() {
 				return map[string]interface{}{"headers": r.Header}
 			},
 			ResultCallbackFn: func(_ context.Context, params *graphql.Params, _ *graphql.Result, _ []byte) {
-				r := params.RootObject["headers"].(http.Header)
+				// Nil for a mutation that the handler rejected.
+				r, _ := params.RootObject["headers"].(http.Header)
 				mu.Lock()
 				defer mu.Unlock()
 				requests = append(requests, request{Path: r.Get("X-Path"), Query: params.RequestString})

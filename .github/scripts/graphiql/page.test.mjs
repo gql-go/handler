@@ -18,6 +18,7 @@ import { importMap, unpinnedModules } from './modules.mjs';
 
 let browser;
 let server;
+let serverExit;
 let base;
 const bin = mkdtempSync(join(tmpdir(), 'graphiql-server-'));
 
@@ -26,18 +27,20 @@ before(async () => {
   const path = join(bin, 'server.exe');
   execFileSync('go', ['build', '-o', path, './.github/scripts/graphiql/server'], { stdio: 'inherit' });
   server = spawn(path, { stdio: ['ignore', 'pipe', 'inherit'] });
-  [base] = await Promise.all([
+  serverExit = new Promise(resolve => server.once('exit', resolve));
+  base = await Promise.race([
     new Promise(resolve => createInterface(server.stdout).once('line', resolve)),
-    launch().then(launched => { browser = launched; }),
+    serverExit.then(code => { throw new Error(`the server exited with ${code}`); }),
   ]);
+  browser = await launch();
 });
 
 after(async () => {
-  await browser?.close();
-  if (server) {
-    const exited = new Promise(resolve => server.once('exit', resolve));
-    server.kill();
-    await exited;
+  try {
+    await browser?.close();
+  } finally {
+    server?.kill();
+    await serverExit;
   }
   rmSync(bin, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });

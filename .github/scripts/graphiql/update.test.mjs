@@ -89,13 +89,16 @@ test('finds the modules loaded by a range', async () => {
     '/b@^2.0.0': '',
     '/c@3.0.0/c.mjs': 'const later=()=>import("/graphql-ws@>=4");import"./d.mjs";',
     '/c@3.0.0/d.mjs': 'import{e}from"/e@5/e.mjs";',
-    '/e@5/e.mjs': '',
+    '/e@5/e.mjs': 'import"/f";import"/g@1.0.0?deps=graphql-ws@5";import"/node/process.mjs";',
+    '/f': '',
+    '/g@1.0.0': '',
+    '/node/process.mjs': '',
   };
   const { fetch } = globalThis;
   globalThis.fetch = async url => new Response(modules[decodeURIComponent(new URL(url).pathname)]);
   try {
     assert.deepEqual(await unpinnedModules({ imports: { a: 'https://esm.sh/a@1.0.0', shim: 'data:text/javascript,' } }),
-      ['https://esm.sh/b@^2.0.0', 'https://esm.sh/e@5/e.mjs']);
+      ['https://esm.sh/b@^2.0.0', 'https://esm.sh/e@5/e.mjs', 'https://esm.sh/f', 'https://esm.sh/g@1.0.0?deps=graphql-ws@5']);
   } finally {
     globalThis.fetch = fetch;
   }

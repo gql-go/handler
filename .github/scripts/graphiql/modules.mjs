@@ -61,6 +61,18 @@ const neverLoaded = new Set(['graphql-ws']);
 // from a file next to it. Its bundles have code that writes other imports.
 const importPattern = /(?:\bfrom|\bimport)\s*\(?\s*["']((?:https:\/\/esm\.sh)?\/[^"'\s]+|\.\.?\/[^"'\s]+\.mjs)["']/g;
 
+// modulePattern matches the package that a URL of the CDN is of, and its version.
+const modulePattern = /^https:\/\/esm\.sh\/((?:@[\w.-]+\/)?[\w.-]+)(?:@([^/?&]+))?/;
+
+const exact = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
+
+// isPinned reports whether the package of url and those it names have an exact
+// version. The modules under /node are of the CDN itself, which has no versions.
+const isPinned = url => {
+  const [, name, version] = decodeURIComponent(url).match(modulePattern) ?? [];
+  return name === 'node' || exact.test(version) && packagesOf(url).every(([, other]) => exact.test(other));
+};
+
 // unpinnedModules follows what the modules of an import map load, and returns the
 // URLs with a package whose version is not exact.
 export async function unpinnedModules({ imports }) {
@@ -71,11 +83,10 @@ export async function unpinnedModules({ imports }) {
     const fresh = [...new Set(level)].filter(url => !seen.has(url));
     fresh.forEach(url => seen.add(url));
     const found = await Promise.all(fresh.map(async url => {
-      const packages = packagesOf(url);
-      if (packages.some(([name]) => neverLoaded.has(name))) {
+      if (neverLoaded.has(decodeURIComponent(url).match(modulePattern)?.[1])) {
         return [];
       }
-      if (packages.some(([, version]) => !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version))) {
+      if (!isPinned(url)) {
         unpinned.push(url);
       }
       const text = await fetchText(url);

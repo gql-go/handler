@@ -228,8 +228,11 @@ func TestRenderGraphiQLVersion(t *testing.T) {
 			excludes: []string{oldPage},
 		},
 		"version 6.1.1": {
-			config:   &handler.GraphiQLConfig{Version: "6.1.1"},
-			contains: []string{defaultPage + "6.1.1?"},
+			config: &handler.GraphiQLConfig{Version: "6.1.1"},
+			contains: []string{
+				defaultPage + "6.1.1?",
+				`&deps=monaco-editor@0.57.0,graphql@17.1.0,prettier@3.10.3&target=es2022"`,
+			},
 			excludes: []string{oldPage},
 		},
 		"version 0.11.11": {
@@ -376,7 +379,11 @@ func TestGraphiQLVersions(t *testing.T) {
 	newest := "0.0.0"
 	for _, file := range files {
 		version := strings.TrimSuffix(file.Name(), ".html")
-		if !strings.Contains(page(version), "/graphiql@"+version+"/") {
+		script := `"graphiql": "https://esm.sh/graphiql@` + version + "?"
+		if version == "0.11.11" {
+			script = "/graphiql.min.js"
+		}
+		if body := page(version); !strings.Contains(body, script) || !strings.Contains(body, "/graphiql@"+version+"/") {
 			t.Errorf("the page of %s does not load that version", version)
 		}
 		if a, b := number(version), number(newest); slices.Compare(a[:], b[:]) > 0 {

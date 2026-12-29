@@ -46,6 +46,9 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
     outputs:
       version: ${{ steps.update.outputs.version }}
       tests: ${{ steps.tests.outcome }}
@@ -61,10 +64,15 @@ jobs:
           node-version: 22
       - name: Update the page
         id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node .github/scripts/graphiql/update.mjs)
-          if [ -n "$version" ] && git ls-remote --exit-code --heads origin "chore/graphiql-$version" >/dev/null; then
-            echo "The branch chore/graphiql-$version exists." >> "$GITHUB_STEP_SUMMARY"
+          # The issue is the last thing that publish makes. A closed one counts
+          # too: whoever closed it may have decided against the version.
+          export TITLE="Serve GraphiQL $version by default"
+          if [ -n "$version" ] && [ "$(gh issue list --state all --limit 1000 --json title --jq 'any(.[]; .title == env.TITLE)')" = true ]; then
+            echo "There is an issue for GraphiQL $version." >> "$GITHUB_STEP_SUMMARY"
             version=
           fi
           if [ -n "$version" ]; then
@@ -111,6 +119,10 @@ jobs:
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Unexpected version."
             exit 1
+          fi
+          # From a run that failed to open the issue.
+          if git ls-remote --exit-code --heads origin "chore/graphiql-$VERSION" >/dev/null; then
+            exit 0
           fi
           git switch -c "chore/graphiql-$VERSION"
           git apply --index --include=graphiql.go --include="graphiql/$VERSION.html" "$RUNNER_TEMP/update.patch"
