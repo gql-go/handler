@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { importMap, integrityOf, packagesOf, unpinnedModules } from './modules.mjs';
+import { fetchBytes, importMap, integrityOf, packagesOf, unpinnedModules } from './modules.mjs';
 import { newer, resolve, updatePage, versionsOfExample, versionsOfWorkers } from './update.mjs';
 
 const current = readFileSync('graphiql.go', 'utf8').match(/defaultGraphiQLVersion = "([^"]+)"/)[1];
@@ -83,12 +83,25 @@ test('updates the versions and the hashes of the page, and nothing else', async 
   await assert.rejects(updatePage(page, versions, async () => ''), /no version for/);
 });
 
+test('hashes the bytes of a body, with its byte order mark', async () => {
+  const { fetch } = globalThis;
+  const body = Buffer.from('\ufeffbody{}');
+  globalThis.fetch = async () => new Response(body);
+  try {
+    assert.equal(integrityOf(await fetchBytes('https://esm.sh/a.css')), integrityOf(body));
+  } finally {
+    globalThis.fetch = fetch;
+  }
+});
+
 test('finds the modules loaded by a range', async () => {
   const modules = {
     '/a@1.0.0': 'import "/b@^2.0.0";export * from "/c@3.0.0/c.mjs";',
     '/b@^2.0.0': '',
     '/c@3.0.0/c.mjs': 'const later=()=>import("/graphql-ws@>=4");import"./d.mjs";',
-    '/c@3.0.0/d.mjs': 'import{e}from"/e@5/e.mjs";',
+    '/c@3.0.0/d.mjs': 'import{e}from"/e@5/e.mjs";import"../c@3.0.0/h.js";',
+    '/c@3.0.0/h.js': 'import"/i@1";',
+    '/i@1': '',
     '/e@5/e.mjs': 'import"/f";import"/g@1.0.0?deps=graphql-ws@5";import"/node/process.mjs";',
     '/f': '',
     '/g@1.0.0': '',
@@ -97,8 +110,9 @@ test('finds the modules loaded by a range', async () => {
   const { fetch } = globalThis;
   globalThis.fetch = async url => new Response(modules[decodeURIComponent(new URL(url).pathname)]);
   try {
-    assert.deepEqual(await unpinnedModules({ imports: { a: 'https://esm.sh/a@1.0.0', shim: 'data:text/javascript,' } }),
-      ['https://esm.sh/b@^2.0.0', 'https://esm.sh/e@5/e.mjs', 'https://esm.sh/f', 'https://esm.sh/g@1.0.0?deps=graphql-ws@5']);
+    const unpinned = await unpinnedModules({ imports: { a: 'https://esm.sh/a@1.0.0', shim: 'data:text/javascript,' } });
+    assert.deepEqual(unpinned.sort(),
+      ['https://esm.sh/b@^2.0.0', 'https://esm.sh/e@5/e.mjs', 'https://esm.sh/f', 'https://esm.sh/g@1.0.0?deps=graphql-ws@5', 'https://esm.sh/i@1']);
   } finally {
     globalThis.fetch = fetch;
   }

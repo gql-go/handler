@@ -131,11 +131,12 @@ pageTest('runs the operation that the URL names', async page => {
   const query = 'query A { a: header(name: "X") }\nquery B { b: header(name: "X") }';
   await open(page, '/graphql', { query, operationName: 'B' });
   await responseWith(page, '"b"');
-  await waitFor('operation B to run', async () => {
-    await run(page);
-    return (await requests()).length > 0;
+  await run(page);
+  const ran = await waitFor('an operation to run', async () => {
+    const made = await requests();
+    return made.length > 0 && made;
   });
-  await responseWith(page, '"b"');
+  assert.deepEqual(ran.map(({ operation }) => operation), ['B']);
   assert.equal((await locationOf(page)).params.operationName, 'B');
 });
 
@@ -186,14 +187,14 @@ pageTest('sends operations to a separate endpoint', async page => {
   await openWith(page, '{ header(name: "X") }', '/ide');
   await run(page);
   await responseWith(page, 'got:');
-  assert.deepEqual(await requests(), [{ path: '/graphql', query: '{ header(name: "X") }' }]);
+  assert.deepEqual(await requests(), [{ path: '/graphql', query: '{ header(name: "X") }', operation: '' }]);
 });
 
 pageTest('sends operations to its own host from a path that starts with //', async page => {
   await openWith(page, '{ header(name: "X") }', '//other.example/graphql');
   await run(page);
   await responseWith(page, 'got:');
-  assert.deepEqual(await requests(), [{ path: '//other.example/graphql', query: '{ header(name: "X") }' }]);
+  assert.deepEqual(await requests(), [{ path: '//other.example/graphql', query: '{ header(name: "X") }', operation: '' }]);
 });
 
 pageTest('works under the content security policy of the guide', async page => {

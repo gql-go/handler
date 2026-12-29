@@ -11,7 +11,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-import { fetchText, importMap, integrityOf, packagesOf, replaceVersions, withImportMap } from './modules.mjs';
+import { fetchBytes, fetchText, importMap, integrityOf, packagesOf, replaceVersions, withImportMap } from './modules.mjs';
 
 const example = 'https://raw.githubusercontent.com/graphql/graphiql/main/examples/graphiql-cdn/index.html';
 const source = 'graphiql.go';
@@ -83,7 +83,7 @@ export async function versionsOfWorkers(versions, get = fetchText) {
 }
 
 // updatePage returns page with other versions, and the hashes of its modules.
-export async function updatePage(page, versions, get = fetchText) {
+export async function updatePage(page, versions, get = fetchBytes) {
   const map = importMap(page);
   const imports = Object.fromEntries(Object.entries(map.imports).map(
     ([name, url]) => [name, url.startsWith('https:') ? replaceVersions(url, versions) : url]));

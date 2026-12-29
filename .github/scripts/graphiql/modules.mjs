@@ -3,16 +3,16 @@ import { createHash } from 'node:crypto';
 
 const mapPattern = /(<script type="importmap">\s*)([\s\S]*?)(\s*<\/script>)/;
 
-// fetchText returns the body of url, which must be there. It tries again, since
+// fetchBytes returns the body of url, which must be there. It tries again, since
 // a CDN may fail for a moment.
-export async function fetchText(url, attempts = 3) {
+export async function fetchBytes(url, attempts = 3) {
   for (let i = 1; ; i++) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
       if (!response.ok) {
         throw new Error(`status ${response.status}`);
       }
-      return await response.text();
+      return Buffer.from(await response.arrayBuffer());
     } catch (error) {
       if (i === attempts) {
         throw new Error(`${url}: ${error.message}`);
@@ -21,7 +21,10 @@ export async function fetchText(url, attempts = 3) {
   }
 }
 
-export const integrityOf = text => `sha384-${createHash('sha384').update(text).digest('base64')}`;
+export const fetchText = async url => new TextDecoder().decode(await fetchBytes(url));
+
+// integrityOf returns the hash of a body, of its bytes as the browser checks it.
+export const integrityOf = body => `sha384-${createHash('sha384').update(body).digest('base64')}`;
 
 // importMap returns the import map of a page.
 export function importMap(html) {
@@ -59,7 +62,7 @@ const neverLoaded = new Set(['graphql-ws']);
 
 // importPattern matches what a module imports: from a path or a URL of the CDN, or
 // from a file next to it. Its bundles have code that writes other imports.
-const importPattern = /(?:\bfrom|\bimport)\s*\(?\s*["']((?:https:\/\/esm\.sh)?\/[^"'\s]+|\.\.?\/[^"'\s]+\.mjs)["']/g;
+const importPattern = /(?:\bfrom|\bimport)\s*\(?\s*["']((?:https:\/\/esm\.sh)?\/[^"'\s]+|\.\.?\/[^"'\s]+\.m?js)["']/g;
 
 // modulePattern matches the package that a URL of the CDN is of, and its version.
 const modulePattern = /^https:\/\/esm\.sh\/((?:@[\w.-]+\/)?[\w.-]+)(?:@([^/?&]+))?/;

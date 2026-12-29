@@ -55,7 +55,8 @@ export async function launch() {
     return {
       ...browser,
       async close() {
-        await browser.quit().catch(() => {});
+        // One that does not answer is killed by cleanUp.
+        await Promise.race([browser.quit().catch(() => {}), sleep(5_000, undefined, { ref: false })]);
         await cleanUp();
       },
     };

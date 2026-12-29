@@ -16,8 +16,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: graphiql-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: graphiql-${{ github.event.pull_request.number || github.ref }}
+  # Two runs that publish must not overlap, nor stop halfway.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Not a required check: the page loads its scripts from a CDN, whose failure

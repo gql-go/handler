@@ -25,8 +25,9 @@ const policy = "default-src 'none'; script-src 'unsafe-inline' https://esm.sh; "
 	"worker-src blob: https://esm.sh; connect-src 'self'"
 
 type request struct {
-	Path  string `json:"path"`
-	Query string `json:"query"`
+	Path      string `json:"path"`
+	Query     string `json:"query"`
+	Operation string `json:"operation"`
 }
 
 func main() {
@@ -62,7 +63,7 @@ func main() {
 				r, _ := params.RootObject["headers"].(http.Header)
 				mu.Lock()
 				defer mu.Unlock()
-				requests = append(requests, request{Path: r.Get("X-Path"), Query: params.RequestString})
+				requests = append(requests, request{Path: r.Get("X-Path"), Query: params.RequestString, Operation: params.OperationName})
 			},
 		})
 	}
