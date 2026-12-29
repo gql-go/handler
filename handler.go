@@ -370,13 +370,14 @@ type GraphiQLConfig struct {
 	// Endpoint is the URL GraphiQL posts operations to. Empty uses the page URL.
 	Endpoint string
 
-	// Version is the version of GraphiQL to serve: "6.1.1", or "0.11.11", a
-	// legacy page for applications that cannot move from the only one before
-	// v0.6.0 of this module. Empty, the default, is the newest of them, so it
-	// may change in a later release. New panics on any other.
+	// Version is the version of GraphiQL to serve, such as "6.1.1": one that has
+	// a file in the graphiql directory of this module. "0.11.11" is a legacy page
+	// for applications that cannot move from the only one before v0.6.0. Empty,
+	// the default, is the newest of them, so it may change in a later release.
+	// New panics on any other.
 	//
-	// The pages load their scripts from a CDN, esm.sh for 6.1.1 and
-	// cdn.jsdelivr.net for 0.11.11, and trust it. For 6.1.1, the integrity
+	// The pages load their scripts from a CDN, cdn.jsdelivr.net for 0.11.11 and
+	// esm.sh for the others, and trust it. For those of esm.sh, the integrity
 	// hashes cover only the modules that the page itself names.
 	Version string
 

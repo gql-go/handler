@@ -1,0 +1,140 @@
+name: GraphiQL page
+
+on:
+  pull_request:
+    paths:
+      - graphiql/**
+      - graphiql.go
+      - handler.go
+      - .github/scripts/graphiql/**
+      - .github/workflows/graphiql.yml
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: graphiql-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  # Not a required check: the page loads its scripts from a CDN, whose failure
+  # must not block a merge. Weekly, it tells when the CDN no longer serves them.
+  page:
+    name: Page in Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node --test .github/scripts/graphiql/update.test.mjs
+      - run: node --test .github/scripts/graphiql/page.test.mjs
+
+  # Runs code of the new version, so it has no permission to write: publish gets
+  # only a patch from it.
+  update:
+    name: New version
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.update.outputs.version }}
+      tests: ${{ steps.tests.outcome }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Update the page
+        id: update
+        run: |
+          version=$(node .github/scripts/graphiql/update.mjs)
+          if [ -n "$version" ] && git ls-remote --exit-code --heads origin "chore/graphiql-$version" >/dev/null; then
+            echo "The branch chore/graphiql-$version exists." >> "$GITHUB_STEP_SUMMARY"
+            version=
+          fi
+          if [ -n "$version" ]; then
+            git add --intent-to-add graphiql
+            git diff --binary -- graphiql.go graphiql > update.patch
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Test the new page
+        id: tests
+        if: steps.update.outputs.version != ''
+        # A failure is reported in the issue, for whoever reviews the change.
+        continue-on-error: true
+        run: |
+          go test ./...
+          node --test .github/scripts/graphiql/page.test.mjs
+      - uses: actions/upload-artifact@v7
+        if: steps.update.outputs.version != ''
+        with:
+          name: update
+          path: update.patch
+          if-no-files-found: error
+
+  publish:
+    name: Branch and issue
+    needs: update
+    if: needs.update.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.update.outputs.version }}
+      TESTS: ${{ needs.update.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: update
+          path: ${{ runner.temp }}
+      - name: Push the branch
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected version."
+            exit 1
+          fi
+          git switch -c "chore/graphiql-$VERSION"
+          git apply --index --include=graphiql.go --include="graphiql/$VERSION.html" "$RUNNER_TEMP/update.patch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "feat: serve GraphiQL $VERSION by default"
+          git push origin "chore/graphiql-$VERSION"
+      # A pull request that the token of a workflow opens starts no checks, so a
+      # maintainer opens it.
+      - name: Open the issue
+        run: |
+          result="The tests of the page passed with it in Chrome."
+          if [ "$TESTS" != success ]; then
+            result="**The tests of the page failed with it**: see the [run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). The page may need a change for this version."
+          fi
+          cat > "$RUNNER_TEMP/issue.md" <<EOF
+          The CDN example of GraphiQL uses version $VERSION. The branch \`chore/graphiql-$VERSION\` has its page, as the default one. $result
+
+          [Open the pull request]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/master...chore/graphiql-$VERSION?expand=1)
+
+          Before it is merged:
+
+          - Read the [changes of GraphiQL](https://github.com/graphql/graphiql/blob/main/packages/graphiql/CHANGELOG.md) since the current default version.
+          - Remove the page of a version that no release of this module has served. The others stay, since \`New\` panics on a version without a page.
+          - In \`gql-go/graphql\`, add the version to the table of "GraphiQL in the handler", and an entry to the Upgrading guide of the handler, since the default page changes.
+          EOF
+          gh issue create --title "Serve GraphiQL $VERSION by default" --label feature --label area/ecosystem --body-file "$RUNNER_TEMP/issue.md"

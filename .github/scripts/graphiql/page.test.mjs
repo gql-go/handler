@@ -1,0 +1,212 @@
+// Tests the GraphiQL page in Chrome, against a server that runs the handler. Run
+// them from the root of the repository, with Node 22 or later:
+//
+//   node --test .github/scripts/graphiql/page.test.mjs
+//
+// The page loads its scripts from a CDN, so the tests need the network. Set
+// GRAPHIQL_VERSION to test another page than the default one.
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { after, before, test } from 'node:test';
+
+import { launch, waitFor } from './browser.mjs';
+import { importMap, unpinnedModules } from './modules.mjs';
+
+let browser;
+let server;
+let base;
+const bin = mkdtempSync(join(tmpdir(), 'graphiql-server-'));
+
+before(async () => {
+  // Built first: killing "go run" would leave the server running.
+  const path = join(bin, 'server.exe');
+  execFileSync('go', ['build', '-o', path, './.github/scripts/graphiql/server'], { stdio: 'inherit' });
+  server = spawn(path, { stdio: ['ignore', 'pipe', 'inherit'] });
+  [base] = await Promise.all([
+    new Promise(resolve => createInterface(server.stdout).once('line', resolve)),
+    launch().then(launched => { browser = launched; }),
+  ]);
+});
+
+after(async () => {
+  await browser?.close();
+  if (server) {
+    const exited = new Promise(resolve => server.once('exit', resolve));
+    server.kill();
+    await exited;
+  }
+  rmSync(bin, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+});
+
+const url = (path, params = {}) => {
+  const search = new URLSearchParams(params).toString();
+  return base + path + (search && `?${search}`);
+};
+
+// open loads the page at path, once its editors and the schema are there.
+async function open(page, path, params) {
+  await page.goto(url(path, params));
+  await waitFor('GraphiQL to have the schema', () => page.evaluate(
+    () => document.body.textContent.includes('Connected') &&
+      Boolean(document.querySelector('.graphiql-query-editor .view-line'))), 60_000);
+}
+
+// openWith loads the page with query in its editor, as one that was typed there
+// before, which the server does not run.
+async function openWith(page, query, path = '/graphql', params = {}) {
+  await page.goto(url('/blank'));
+  await page.evaluate(value => localStorage.setItem('graphiql:query', value), query);
+  await open(page, path, params);
+}
+
+const editor = (page, name) => page.evaluate(
+  selector => [...document.querySelectorAll(`${selector} .view-line`)]
+    .map(line => line.textContent.replaceAll('\u00a0', ' ')).join('\n'),
+  name === 'query' ? '.graphiql-query-editor' : '.graphiql-response');
+
+const run = page => page.evaluate(
+  () => document.querySelector('button[aria-label="Run operation"]').click());
+
+const responseWith = (page, text) => waitFor(`a response with ${text}`,
+  async () => (await editor(page, 'response')).includes(text));
+
+const locationOf = page => page.evaluate(() => {
+  const { pathname, search, hash } = location;
+  return { pathname, hash, params: Object.fromEntries(new URLSearchParams(search)) };
+});
+
+const requests = async () => (await (await fetch(`${base}/requests`)).json() ?? [])
+  .filter(({ query }) => !query.includes('__schema'));
+
+function pageTest(name, fn) {
+  test(name, { timeout: 120_000 }, async () => {
+    const page = await browser.newPage();
+    await requests();
+    try {
+      await fn(page);
+      assert.deepEqual(page.problems, [], 'errors in the page');
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+pageTest('shows the result of the operation in the URL without running it again', async page => {
+  await open(page, '/graphql', { query: 'query H($n: String!) { header(name: $n) }', variables: '{"n":"X-Test"}' });
+  await responseWith(page, 'got:');
+  assert.equal(await editor(page, 'query'), 'query H($n: String!) { header(name: $n) }');
+  assert.deepEqual(await requests(), []);
+});
+
+pageTest('sends the headers of the editor and keeps them out of the URL', async page => {
+  await open(page, '/graphql', { query: '{ header(name: "X-Test") }' });
+  const center = selector => page.evaluate(({ css, text }) => {
+    const element = [...document.querySelectorAll(css)].find(
+      e => e.offsetParent && (!text || e.textContent.trim() === text && !e.children.length));
+    if (!element) {
+      return null;
+    }
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  }, selector);
+  await page.click(await waitFor('the tab of the headers', () => center({ css: '.graphiql-container *', text: 'Headers' })));
+  await page.click(await waitFor('the editor of the headers',
+    () => center({ css: '.graphiql-editor-tool:not([hidden], .hidden) .monaco-editor' })));
+  await page.type('{"X-Test":"secret-1"}');
+  await waitFor('the headers to be taken', async () => {
+    await run(page);
+    return (await editor(page, 'response')).includes('got:secret-1');
+  });
+  assert.doesNotMatch(JSON.stringify(await locationOf(page)), /secret/);
+});
+
+pageTest('runs the operation that the URL names', async page => {
+  const query = 'query A { a: header(name: "X") }\nquery B { b: header(name: "X") }';
+  await open(page, '/graphql', { query, operationName: 'B' });
+  await responseWith(page, '"b"');
+  await waitFor('operation B to run', async () => {
+    await run(page);
+    return (await requests()).length > 0;
+  });
+  await responseWith(page, '"b"');
+  assert.equal((await locationOf(page)).params.operationName, 'B');
+});
+
+for (const [name, query, shared] of [
+  ['a query', 'query Q { header(name: "X") }', true],
+  ['a query with a field named mutation', 'query Q { mutation: header(name: "mutation") }', true],
+  ['a mutation', 'mutation M { header(name: "X") }', false],
+  ['a mutation being written', 'mutation M { header(name: "X")', false],
+]) {
+  pageTest(`${shared ? 'keeps' : 'does not keep'} ${name} in the URL`, async page => {
+    await openWith(page, query, '/graphql', { tenant: 'a' });
+    await page.evaluate(() => { location.hash = 'part'; });
+    await run(page);
+    await waitFor('a response', async () => (await editor(page, 'response')).trim() !== '');
+    const { params, hash } = await locationOf(page);
+    assert.deepEqual(params, shared ? { tenant: 'a', query, operationName: 'Q' } : { tenant: 'a' });
+    assert.equal(hash, '#part');
+  });
+}
+
+pageTest('drops the variables from the URL with the query', async page => {
+  await open(page, '/graphql', { tenant: 'a', query: 'query H($n: String!) { header(name: $n) }', variables: '{"n":"X"}' });
+  const at = await page.evaluate(() => {
+    const { x, y } = document.querySelector('.graphiql-query-editor .view-line').getBoundingClientRect();
+    return { x: x + 20, y: y + 5 };
+  });
+  await page.click(at);
+  await page.press('a', 'KeyA', 65, process.platform === 'darwin' ? 4 : 2);
+  await page.press('Delete', 'Delete', 46);
+  await waitFor('the URL to change', async () => !('query' in (await locationOf(page)).params));
+  assert.deepEqual((await locationOf(page)).params, { tenant: 'a' });
+});
+
+pageTest('opens one tab however often it is loaded', async page => {
+  for (const params of [{ query: '{ header(name: "X") }' }, { query: 'query H($n: String!) { header(name: $n) }', variables: '{"n":"X"}' }]) {
+    await page.goto(url('/blank'));
+    await page.evaluate(() => localStorage.clear());
+    for (let i = 0; i < 3; i++) {
+      await open(page, '/graphql', params);
+      const tabs = await waitFor('the tabs to be stored', () => page.evaluate(
+        () => JSON.parse(localStorage.getItem('graphiql:tabState'))?.tabs.length));
+      assert.equal(tabs, 1);
+    }
+  }
+});
+
+pageTest('sends operations to a separate endpoint', async page => {
+  await openWith(page, '{ header(name: "X") }', '/ide');
+  await run(page);
+  await responseWith(page, 'got:');
+  assert.deepEqual(await requests(), [{ path: '/graphql', query: '{ header(name: "X") }' }]);
+});
+
+pageTest('sends operations to its own host from a path that starts with //', async page => {
+  await openWith(page, '{ header(name: "X") }', '//other.example/graphql');
+  await run(page);
+  await responseWith(page, 'got:');
+  assert.deepEqual(await requests(), [{ path: '//other.example/graphql', query: '{ header(name: "X") }' }]);
+});
+
+pageTest('works under the content security policy of the guide', async page => {
+  await openWith(page, '{header(name:"X")}', '/csp');
+  await run(page);
+  await responseWith(page, 'got:');
+  await page.evaluate(() => document.querySelector('button[aria-label="Prettify editors"]').click());
+  await waitFor('the query to be formatted', async () => (await editor(page, 'query')).split('\n').length > 1);
+  // The image under an error is one that the policy has to allow.
+  await page.goto(url('/blank'));
+  await page.evaluate(() => localStorage.clear());
+  await openWith(page, '{ unknown }', '/csp');
+  await waitFor('the error to be underlined', () => page.evaluate(() => Boolean(document.querySelector('.squiggly-error'))));
+});
+
+test('loads no module by a range of versions', { timeout: 120_000 }, async () => {
+  const html = await (await fetch(url('/graphql'), { headers: { accept: 'text/html' } })).text();
+  assert.deepEqual(await unpinnedModules(importMap(html)), []);
+});
