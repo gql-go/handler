@@ -71,8 +71,12 @@ const editor = (page, name) => page.evaluate(
     .map(line => line.textContent.replaceAll('\u00a0', ' ')).join('\n'),
   name === 'query' ? '.graphiql-query-editor' : '.graphiql-response');
 
-const run = page => page.evaluate(
-  () => document.querySelector('button[aria-label="Run operation"]').click());
+// run clicks Run, which is another button while an operation runs.
+const run = page => waitFor('the Run button', () => page.evaluate(() => {
+  const button = document.querySelector('button[aria-label="Run operation"]');
+  button?.click();
+  return Boolean(button);
+}));
 
 const responseWith = (page, text) => waitFor(`a response with ${text}`,
   async () => (await editor(page, 'response')).includes(text));
@@ -117,9 +121,20 @@ pageTest('sends the headers of the editor and keeps them out of the URL', async 
     return { x: x + width / 2, y: y + height / 2 };
   }, selector);
   await page.click(await waitFor('the tab of the headers', () => center({ css: '.graphiql-container *', text: 'Headers' })));
-  await page.click(await waitFor('the editor of the headers',
-    () => center({ css: '.graphiql-editor-tool:not([hidden], .hidden) .monaco-editor' })));
+  // By its name, since the editor of the variables is in its place until the tab
+  // changes.
+  const headers = '.monaco-editor[data-uri$="-request-headers.json"]';
+  // Again until it has the focus, since it may move as it is laid out.
+  await waitFor('the editor of the headers to have the focus', async () => {
+    const at = await center({ css: headers });
+    if (at) {
+      await page.click(at);
+    }
+    return page.evaluate(css => Boolean(document.querySelector(css)?.contains(document.activeElement)), headers);
+  });
   await page.type('{"X-Test":"secret-1"}');
+  await waitFor('the headers to be typed', () => page.evaluate(
+    css => document.querySelector(css).textContent.includes('secret-1'), headers));
   await waitFor('the headers to be taken', async () => {
     await run(page);
     return (await editor(page, 'response')).includes('got:secret-1');
