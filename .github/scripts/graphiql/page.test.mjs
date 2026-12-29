@@ -14,7 +14,7 @@ import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
 
 import { launch, waitFor } from './browser.mjs';
-import { importMap, unpinnedModules } from './modules.mjs';
+import { cdnURLs, unpinnedModules } from './modules.mjs';
 
 let browser;
 let server;
@@ -212,5 +212,5 @@ pageTest('works under the content security policy of the guide', async page => {
 
 test('loads no module by a range of versions', { timeout: 120_000 }, async () => {
   const html = await (await fetch(url('/graphql'), { headers: { accept: 'text/html' } })).text();
-  assert.deepEqual(await unpinnedModules(importMap(html)), []);
+  assert.deepEqual(await unpinnedModules(cdnURLs(html)), []);
 });

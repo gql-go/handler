@@ -71,10 +71,14 @@ jobs:
           version=$(node .github/scripts/graphiql/update.mjs)
           # The issue is the last thing that publish makes. A closed one counts
           # too: whoever closed it may have decided against the version.
-          export TITLE="Serve GraphiQL $version by default"
-          if [ -n "$version" ] && [ "$(gh issue list --state all --limit 1000 --json title --jq 'any(.[]; .title == env.TITLE)')" = true ]; then
-            echo "There is an issue for GraphiQL $version." >> "$GITHUB_STEP_SUMMARY"
-            version=
+          if [ -n "$version" ]; then
+            export TITLE="Serve GraphiQL $version by default"
+            # Apart from the test, so that a failure stops the run.
+            exists=$(gh issue list --state all --limit 1000 --json title --jq 'any(.[]; .title == env.TITLE)')
+            if [ "$exists" = true ]; then
+              echo "There is an issue for GraphiQL $version." >> "$GITHUB_STEP_SUMMARY"
+              version=
+            fi
           fi
           if [ -n "$version" ]; then
             git add --intent-to-add graphiql
@@ -121,16 +125,14 @@ jobs:
             echo "::error::Unexpected version."
             exit 1
           fi
-          # From a run that failed to open the issue.
-          if git ls-remote --exit-code --heads origin "chore/graphiql-$VERSION" >/dev/null; then
-            exit 0
-          fi
           git switch -c "chore/graphiql-$VERSION"
           git apply --index --include=graphiql.go --include="graphiql/$VERSION.html" "$RUNNER_TEMP/update.patch"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "feat: serve GraphiQL $VERSION by default"
-          git push origin "chore/graphiql-$VERSION"
+          # Over a branch from a run that failed to open the issue, which nobody
+          # was told about.
+          git push --force origin "chore/graphiql-$VERSION"
       # A pull request that the token of a workflow opens starts no checks, so a
       # maintainer opens it.
       - name: Open the issue

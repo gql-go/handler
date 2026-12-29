@@ -41,7 +41,10 @@ export async function launch() {
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--window-size=1400,900', 'about:blank',
   ], { stdio: 'ignore' });
-  const exited = new Promise(resolve => process_.once('exit', resolve));
+  const exited = new Promise(resolve => {
+    process_.once('exit', resolve);
+    process_.once('error', resolve);
+  });
   // Neither a Chrome that does not end nor a file that it keeps open may hold the
   // tests, whose result is known by then.
   const cleanUp = async () => {
@@ -51,6 +54,10 @@ export async function launch() {
     await rm(profile, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
   };
   try {
+    await new Promise((resolve, reject) => {
+      process_.once('spawn', resolve);
+      process_.once('error', reject);
+    });
     const browser = await connect(profile);
     return {
       ...browser,

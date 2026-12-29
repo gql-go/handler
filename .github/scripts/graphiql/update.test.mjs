@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { fetchBytes, importMap, integrityOf, packagesOf, unpinnedModules } from './modules.mjs';
+import { cdnURLs, fetchBytes, importMap, integrityOf, packagesOf, unpinnedModules } from './modules.mjs';
 import { newer, resolve, updatePage, versionsOfExample, versionsOfWorkers } from './update.mjs';
 
 const current = readFileSync('graphiql.go', 'utf8').match(/defaultGraphiQLVersion = "([^"]+)"/)[1];
@@ -110,7 +110,7 @@ test('finds the modules loaded by a range', async () => {
   const { fetch } = globalThis;
   globalThis.fetch = async url => new Response(modules[decodeURIComponent(new URL(url).pathname)]);
   try {
-    const unpinned = await unpinnedModules({ imports: { a: 'https://esm.sh/a@1.0.0', shim: 'data:text/javascript,' } });
+    const unpinned = await unpinnedModules(cdnURLs('<script type="module">import "https://esm.sh/a@1.0.0";</script>'));
     assert.deepEqual(unpinned.sort(),
       ['https://esm.sh/b@^2.0.0', 'https://esm.sh/e@5/e.mjs', 'https://esm.sh/f', 'https://esm.sh/g@1.0.0?deps=graphql-ws@5', 'https://esm.sh/i@1']);
   } finally {

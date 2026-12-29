@@ -76,12 +76,15 @@ const isPinned = url => {
   return name === 'node' || exact.test(version) && packagesOf(url).every(([, other]) => exact.test(other));
 };
 
-// unpinnedModules follows what the modules of an import map load, and returns the
-// URLs with a package whose version is not exact.
-export async function unpinnedModules({ imports }) {
+// cdnURLs returns the URLs of the CDN in a page, wherever they are.
+export const cdnURLs = html => [...new Set(html.match(/https:\/\/esm\.sh\/[^"'\s]+/g))];
+
+// unpinnedModules follows what the modules at urls load, and returns the URLs with
+// a package whose version is not exact.
+export async function unpinnedModules(urls) {
   const seen = new Set();
   const unpinned = [];
-  let level = Object.values(imports).filter(url => url.startsWith('https:'));
+  let level = urls;
   while (level.length) {
     const fresh = [...new Set(level)].filter(url => !seen.has(url));
     fresh.forEach(url => seen.add(url));
