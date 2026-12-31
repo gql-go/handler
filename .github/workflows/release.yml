@@ -23,9 +23,11 @@ env:
   RENAMES: github.com/graphql-go/handler=github.com/gql-go/handler github.com/graphql-go/graphql=github.com/gql-go/graphql
 
 jobs:
-  tag:
-    name: Check and tag ${{ inputs.version }}
+  check:
+    name: Check ${{ inputs.version }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,6 +54,10 @@ jobs:
           latest=$(git tag -l "$pattern" --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
           [ "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -1)" = "$VERSION" ] ||
             fail "$VERSION is not greater than the latest tag $latest."
+          # The announcement tells a minor release by its patch number.
+          if [ "$line" != "${latest%.*}" ] && [ "${VERSION##*.}" != 0 ]; then
+            fail "The first release of a minor line ends in .0."
+          fi
           echo "LATEST=$latest" >>"$GITHUB_ENV"
 
       - name: Test
@@ -76,6 +82,14 @@ jobs:
             echo "::error::New exported API since $LATEST requires a minor release, not $VERSION."; exit 1
           fi
 
+  # A job of its own, on a runner where no code of the repository ran: the
+  # checks above run with a token that cannot write.
+  tag:
+    name: Tag ${{ inputs.version }}
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
       - name: Tag
         run: |
           git config user.name "github-actions[bot]"
@@ -117,12 +131,13 @@ jobs:
         run: |
           module="github.com/$GITHUB_REPOSITORY"
           # The proxy caches fetch errors for about 30 minutes, and right after
-          # a tag it sometimes cannot reach GitHub; retry for up to an hour.
+          # a tag it sometimes cannot reach GitHub; retry for about an hour.
           for url in "https://proxy.golang.org/$module/@v/$VERSION.info" \
                      "https://sum.golang.org/lookup/$module@$VERSION"; do
             for attempt in $(seq 1 13); do
-              out=$(curl -sS -w '\nHTTP %{http_code}' "$url" 2>&1 || true)
-              if [[ "$out" == *"HTTP 200" ]]; then echo "$out"; break; fi
+              # Both: a response cut by the time limit still reports its status.
+              if out=$(curl -sS --max-time 30 -w '\nHTTP %{http_code}' "$url" 2>&1) &&
+                 [[ "$out" == *"HTTP 200" ]]; then echo "$out"; break; fi
               echo "Attempt $attempt/13: $out"
               if [ "$attempt" -eq 13 ]; then
                 echo "::error::$url did not resolve within an hour. The release is published; re-run this job later to warm the proxy."
